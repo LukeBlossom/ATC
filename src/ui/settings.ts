@@ -18,7 +18,7 @@ export const DEFAULTS: Settings = {
   scenario: 'training',
   style: 'FAA',
   autoSlow: true,
-  assists: { vectors: false, rings: true, conflicts: true, profile: true },
+  assists: { vectors: false, rings: true, conflicts: true },
   theme: 'dark',
 };
 
@@ -27,7 +27,9 @@ export function loadSettings(): Settings {
     const raw = localStorage.getItem(KEY);
     if (!raw) return structuredClone(DEFAULTS);
     const s = JSON.parse(raw) as Partial<Settings>;
-    return { ...DEFAULTS, ...s, assists: { ...DEFAULTS.assists, ...s.assists } };
+    const assists = { ...DEFAULTS.assists, ...s.assists };
+    delete (assists as Record<string, unknown>).profile; // removed setting
+    return { ...DEFAULTS, ...s, assists };
   } catch {
     return structuredClone(DEFAULTS);
   }

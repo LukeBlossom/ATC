@@ -1,15 +1,14 @@
 // Radar scope renderer: Canvas 2D, redrawn every frame from the latest radar
 // sweep so targets move in 4-second steps like a real display.
-import { glideslopeAlt, runwayGeometry } from '../sim/aircraft';
+import { glideslopeAlt } from '../sim/aircraft';
 import { vec, bearing, normHeading } from '../sim/geo';
-import { runwayById, type Region, type Runway } from '../sim/region';
+import type { Region } from '../sim/region';
 import type { RadarTarget, Simulation } from '../sim/sim';
 
 export interface Assists {
   vectors: boolean;
   rings: boolean;
   conflicts: boolean;
-  profile: boolean;
 }
 
 export interface Camera {
@@ -134,8 +133,6 @@ export class Scope {
       if (lossIds.has(t.id) || alertIds.has(t.id)) color = p.alert;
       this.drawTarget(t, color, selected, assists, p);
     }
-
-    if (assists.profile) this.drawProfile(sim, selectedId, p);
 
     if (drag) {
       const t = sim.radar.targets.find((x) => x.id === drag.fromId);
@@ -268,91 +265,6 @@ export class Scope {
       ctx.fillStyle = p.ink;
       ctx.fillText(f.name, sx + 7, sy + 1);
       ctx.globalAlpha = 1;
-    }
-  }
-
-  /** Side view of one final approach: glidepath, a ±300 ft band and the arrivals on it. */
-  private drawProfile(sim: Simulation, selectedId: number | null, p: Palette): void {
-    const sel = sim.radar.targets.find((t) => t.id === selectedId);
-    let rwy: Runway | undefined;
-    if (sel?.approachRunway) rwy = runwayById(sim.region, sel.approachRunway);
-    else if (sel?.kind === 'arrival' && sel.destination === 'HOL') rwy = runwayById(sim.region, '33');
-    rwy ??= runwayById(sim.region, '27R');
-    if (!rwy) return;
-
-    const { ctx } = this;
-    const W = 420;
-    const H = 190;
-    const x0 = this.width - W - 16;
-    const y0 = this.height - H - 16;
-    const pad = { l: 40, r: 14, t: 26, b: 24 };
-    const maxNm = 20;
-    const maxFt = 8000;
-    const px = (nm: number) => x0 + pad.l + (nm / maxNm) * (W - pad.l - pad.r);
-    const py = (ft: number) => y0 + H - pad.b - (ft / maxFt) * (H - pad.t - pad.b);
-
-    ctx.fillStyle = p.bg;
-    ctx.globalAlpha = 0.92;
-    ctx.fillRect(x0, y0, W, H);
-    ctx.globalAlpha = 1;
-    ctx.strokeStyle = p.map;
-    ctx.strokeRect(x0 + 0.5, y0 + 0.5, W - 1, H - 1);
-
-    ctx.fillStyle = p.ink;
-    ctx.font = FONT_BOLD;
-    ctx.fillText(`Approach profile, runway ${rwy.id}`, x0 + 10, y0 + 14);
-    ctx.font = FONT;
-
-    // Grid: altitude every 2,000 ft, distance every 5 NM.
-    ctx.strokeStyle = p.faint;
-    ctx.fillStyle = p.quiet;
-    for (let ft = 0; ft <= maxFt; ft += 2000) {
-      ctx.beginPath();
-      ctx.moveTo(px(0), py(ft));
-      ctx.lineTo(px(maxNm), py(ft));
-      ctx.stroke();
-      ctx.textAlign = 'right';
-      ctx.fillText(String(ft / 100).padStart(2, '0'), px(0) - 6, py(ft));
-    }
-    ctx.textAlign = 'center';
-    for (let nm = 0; nm <= maxNm; nm += 5) {
-      ctx.fillText(nm === 0 ? 'THR' : `${nm} NM`, px(nm), y0 + H - 10);
-    }
-    ctx.textAlign = 'start';
-
-    // Glidepath with a ±300 ft tolerance band.
-    ctx.fillStyle = p.accent;
-    ctx.globalAlpha = 0.12;
-    ctx.beginPath();
-    ctx.moveTo(px(0), py(glideslopeAlt(rwy, 0) + 300));
-    ctx.lineTo(px(maxNm), py(Math.min(maxFt, glideslopeAlt(rwy, maxNm) + 300)));
-    ctx.lineTo(px(maxNm), py(glideslopeAlt(rwy, maxNm) - 300));
-    ctx.lineTo(px(0), py(Math.max(0, glideslopeAlt(rwy, 0) - 300)));
-    ctx.closePath();
-    ctx.fill();
-    ctx.globalAlpha = 1;
-    ctx.strokeStyle = p.accent;
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.moveTo(px(0), py(glideslopeAlt(rwy, 0)));
-    ctx.lineTo(px(maxNm), py(glideslopeAlt(rwy, maxNm)));
-    ctx.stroke();
-    ctx.lineWidth = 1;
-
-    // Arrivals on or near this final.
-    for (const t of sim.radar.targets) {
-      if (t.kind !== 'arrival') continue;
-      const g = runwayGeometry(rwy, t.x, t.y);
-      const onThis = t.approachRunway === rwy.id || t.id === selectedId;
-      if (!onThis && !(g.along > 0 && g.along < maxNm && Math.abs(g.cross) < 3)) continue;
-      if (g.along < 0 || g.along > maxNm || t.alt > maxFt) continue;
-      const dev = t.alt - glideslopeAlt(rwy, g.along);
-      const color = t.id === selectedId ? p.accent : Math.abs(dev) > 300 ? (dev > 0 ? p.warn : p.alert) : p.ink;
-      const ax = px(g.along);
-      const ay = py(t.alt);
-      ctx.fillStyle = color;
-      ctx.fillRect(ax - 3, ay - 3, 6, 6);
-      ctx.fillText(`${t.callsign} ${deviationLabel(dev)}`, ax + 6, ay - 8);
     }
   }
 

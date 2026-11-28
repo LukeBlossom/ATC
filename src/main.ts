@@ -33,12 +33,17 @@ function startShift(): void {
   $('log').innerHTML = '';
   assistsUsed = new Set();
   noteAssists();
-  const hint = $('hint');
-  hint.hidden = settings.scenario !== 'training';
-  hint.innerHTML =
-    'Training shift: six aircraft. Answer each call (<b>*</b>) with an instruction. ' +
-    'Descend arrivals, vector them to meet the 27R final at 30° or less, then <code>ILS 27R</code> and <code>HO</code> once established. ' +
-    'Climb departures to 10,000+ and send them <code>DCT</code> their gate. Press <code>?</code> for all commands.';
+  // The training shift opens with the help panel shown.
+  setHelp(settings.scenario === 'training');
+}
+
+function setHelp(show: boolean): void {
+  $('help-panel').hidden = !show;
+  $('help-btn').classList.toggle('on', show);
+}
+
+function toggleHelp(): void {
+  setHelp($('help-panel').hidden);
 }
 
 function applyTheme(): void {
@@ -268,6 +273,11 @@ cmd.addEventListener('keydown', (e) => {
     e.preventDefault();
     return;
   }
+  if (e.key === 'Escape' && !$('help-panel').hidden && cmd.value === '') {
+    setHelp(false);
+    e.preventDefault();
+    return;
+  }
   if (e.key === 'Escape') {
     // Esc clears the line, then the selection, then opens the pause menu.
     if (cmd.value === '' && selectedId === null) {
@@ -291,7 +301,7 @@ cmd.addEventListener('keydown', (e) => {
     stepSpeed(-1);
     e.preventDefault();
   } else if (e.key === '?') {
-    $<HTMLDialogElement>('help').showModal();
+    toggleHelp();
     e.preventDefault();
   } else if (e.key === 'Tab') {
     const ids = sim.aircraft.map((a) => a.id);
@@ -365,7 +375,6 @@ function initSettingsDialog(): void {
   const vectors = $<HTMLInputElement>('set-vectors');
   const rings = $<HTMLInputElement>('set-rings');
   const conflicts = $<HTMLInputElement>('set-conflicts');
-  const profile = $<HTMLInputElement>('set-profile');
   const theme = $<HTMLSelectElement>('set-theme');
 
   $('settings-btn').addEventListener('click', () => {
@@ -375,7 +384,6 @@ function initSettingsDialog(): void {
     vectors.checked = settings.assists.vectors;
     rings.checked = settings.assists.rings;
     conflicts.checked = settings.assists.conflicts;
-    profile.checked = settings.assists.profile;
     theme.value = settings.theme;
     dlg.showModal();
   });
@@ -384,7 +392,7 @@ function initSettingsDialog(): void {
     settings.style = style.value as Settings['style'];
     settings.autoSlow = autoslow.checked;
     sim.config.autoSlow = autoslow.checked;
-    settings.assists = { vectors: vectors.checked, rings: rings.checked, conflicts: conflicts.checked, profile: profile.checked };
+    settings.assists = { vectors: vectors.checked, rings: rings.checked, conflicts: conflicts.checked };
     settings.theme = theme.value as Settings['theme'];
     noteAssists();
     applyTheme();
@@ -414,8 +422,14 @@ function initSettingsDialog(): void {
     }
     cmd.focus();
   });
-  $('help-btn').addEventListener('click', () => $<HTMLDialogElement>('help').showModal());
-  $<HTMLDialogElement>('help').addEventListener('close', () => cmd.focus());
+  $('help-btn').addEventListener('click', () => {
+    toggleHelp();
+    cmd.focus();
+  });
+  $('help-close').addEventListener('click', () => {
+    setHelp(false);
+    cmd.focus();
+  });
   $<HTMLDialogElement>('debrief').addEventListener('close', () => {
     debriefShown = false;
     startShift();
