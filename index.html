@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ATC</title>
+    <link rel="stylesheet" href="/src/styles.css" />
+  </head>
+  <body>
+    <div id="app">
+      <main id="scope-wrap">
+        <canvas id="scope"></canvas>
+        <div id="hint" hidden></div>
+      </main>
+      <aside id="side">
+        <header id="top">
+          <div class="facility">Calder Approach</div>
+          <div class="clock"><span id="clock">14:00:00</span><span id="remaining" class="quiet"></span></div>
+          <div id="speeds" role="group" aria-label="Time speed"></div>
+          <div class="tools">
+            <button id="help-btn" title="Commands (?)">?</button>
+            <button id="settings-btn" title="Settings">Settings</button>
+          </div>
+        </header>
+        <section id="strips" aria-label="Flight strips"></section>
+        <section id="log" aria-label="Radio log"></section>
+        <form id="cmd-form" autocomplete="off">
+          <span id="cmd-target" class="quiet"></span>
+          <input id="cmd" spellcheck="false" placeholder="NWD12 L270 A40 S210" autofocus />
+          <div id="cmd-error" class="error"></div>
+        </form>
+      </aside>
+    </div>
+
+    <dialog id="settings">
+      <form method="dialog">
+        <h2>Settings</h2>
+        <label>Shift <select id="set-scenario"></select></label>
+        <label>Phraseology
+          <select id="set-style"><option value="FAA">US (FAA)</option><option value="ICAO">ICAO</option></select>
+        </label>
+        <label class="check"><input type="checkbox" id="set-autoslow" /> Drop to 1x on conflicts, new contacts and unanswered calls</label>
+        <fieldset>
+          <legend>Assists</legend>
+          <label class="check"><input type="checkbox" id="set-vectors" /> Predicted track lines (1 min)</label>
+          <label class="check"><input type="checkbox" id="set-rings" /> Range rings</label>
+          <label class="check"><input type="checkbox" id="set-conflicts" /> Highlight predicted conflicts</label>
+        </fieldset>
+        <label>Theme <select id="set-theme"><option value="dark">Dark</option><option value="light">Light</option></select></label>
+        <div class="row">
+          <button id="new-shift" value="new">Start new shift</button>
+          <button value="close">Close</button>
+        </div>
+        <p class="quiet small">Phraseology and shift type apply from the next shift.</p>
+      </form>
+    </dialog>
+
+    <dialog id="help">
+      <form method="dialog">
+        <h2>Commands</h2>
+        <p class="quiet">Type a callsign (or select an aircraft) then one or more instructions. Drag from a selected aircraft to give a heading.</p>
+        <table>
+          <tr><td><code>H270</code></td><td>Fly heading 270 (shortest turn)</td></tr>
+          <tr><td><code>L270</code> <code>R090</code></td><td>Turn left / right heading</td></tr>
+          <tr><td><code>A40</code></td><td>Climb or descend to 4,000 ft (hundreds of feet)</td></tr>
+          <tr><td><code>S210</code> <code>SR</code></td><td>Speed 210 kt / resume normal speed</td></tr>
+          <tr><td><code>DCT OKAPI</code></td><td>Proceed direct to a fix</td></tr>
+          <tr><td><code>HOLD FERNS</code></td><td>Hold at a fix, right turns, 1 min legs</td></tr>
+          <tr><td><code>ILS 27R</code></td><td>Cleared ILS approach (intercept from a heading or direct)</td></tr>
+          <tr><td><code>HO</code></td><td>Hand off: arrivals once established, departures near their gate at 10,000 ft or above</td></tr>
+        </table>
+        <h3>Keys (with the command line empty)</h3>
+        <table>
+          <tr><td><code>Space</code></td><td>Pause / resume</td></tr>
+          <tr><td><code>+</code> <code>-</code></td><td>Faster / slower</td></tr>
+          <tr><td><code>Tab</code></td><td>Select next aircraft</td></tr>
+          <tr><td><code>Esc</code></td><td>Clear selection</td></tr>
+        </table>
+        <div class="row"><button value="close">Close</button></div>
+      </form>
+    </dialog>
+
+    <dialog id="debrief">
+      <form method="dialog">
+        <h2>Shift debrief</h2>
+        <div id="debrief-body"></div>
+        <div class="row"><button id="debrief-new" value="new">Next shift</button></div>
+      </form>
+    </dialog>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

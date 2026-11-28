@@ -1,0 +1,88 @@
+:root {
+  --bg: #0b0f12;
+  --panel: #10161a;
+  --line: #1f2a30;
+  --ink: #c9d4d8;
+  --quiet: #6c7b82;
+  --faint: #26323a;
+  --accent: #5fd3a6;
+  --warn: #e8b04a;
+  --alert: #ff5c5c;
+  --atc: #8fb8ff;
+  --font: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  color-scheme: dark;
+}
+:root[data-theme='light'] {
+  --bg: #f3f4f1;
+  --panel: #ebece8;
+  --line: #d3d6cf;
+  --ink: #1d2426;
+  --quiet: #6a7377;
+  --faint: #d9dcd5;
+  --accent: #0f8a5f;
+  --warn: #a86a00;
+  --alert: #c81e1e;
+  --atc: #2453b3;
+  color-scheme: light;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); font: 13px/1.4 var(--font); overflow: hidden; }
+button, select, input { font: inherit; color: inherit; }
+button { background: none; border: 1px solid var(--line); border-radius: 4px; padding: 2px 8px; cursor: pointer; }
+button:hover { border-color: var(--quiet); }
+button.on { border-color: var(--accent); color: var(--accent); }
+.quiet { color: var(--quiet); }
+.small { font-size: 11px; }
+.error { color: var(--alert); min-height: 1.2em; font-size: 12px; }
+
+#app { display: grid; grid-template-columns: 1fr 380px; height: 100vh; }
+#scope-wrap { position: relative; min-width: 0; }
+#scope { display: block; width: 100%; height: 100%; cursor: crosshair; }
+#hint { position: absolute; left: 16px; bottom: 16px; max-width: 420px; padding: 10px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; color: var(--quiet); }
+
+#side { display: flex; flex-direction: column; border-left: 1px solid var(--line); background: var(--panel); min-height: 0; }
+#top { display: grid; grid-template-columns: 1fr auto; gap: 6px 8px; padding: 12px; border-bottom: 1px solid var(--line); }
+.facility { font-weight: 600; letter-spacing: 0.04em; }
+.clock { text-align: right; display: flex; gap: 8px; justify-content: flex-end; white-space: nowrap; }
+#speeds { display: flex; gap: 4px; }
+#speeds button { min-width: 36px; }
+#speeds.dropped button.on { animation: flash 0.6s 3; }
+@keyframes flash { 50% { background: var(--accent); color: var(--bg); } }
+.tools { display: flex; gap: 4px; justify-content: flex-end; }
+
+#strips { flex: 0 1 40%; overflow-y: auto; border-bottom: 1px solid var(--line); }
+.strip { display: grid; grid-template-columns: 18px 76px 1fr auto; gap: 6px; padding: 4px 12px; cursor: pointer; border-left: 2px solid transparent; }
+.strip:hover { background: var(--faint); }
+.strip.sel { border-left-color: var(--accent); background: var(--faint); }
+.strip.calling .cs::after { content: ' *'; color: var(--warn); }
+.strip.alert { color: var(--alert); }
+.strip.done { color: var(--quiet); }
+
+#log { flex: 1 1 auto; overflow-y: auto; padding: 8px 12px; min-height: 0; }
+.msg { margin: 0 0 4px; }
+.msg .t { color: var(--quiet); margin-right: 6px; }
+.msg.ATC { color: var(--atc); }
+.msg.SYSTEM { color: var(--quiet); }
+.msg.warn { color: var(--warn); }
+.msg.alert { color: var(--alert); }
+
+#cmd-form { padding: 10px 12px; border-top: 1px solid var(--line); }
+#cmd-target { display: block; font-size: 11px; min-height: 1.4em; }
+#cmd { width: 100%; padding: 8px; background: var(--bg); border: 1px solid var(--line); border-radius: 4px; outline: none; text-transform: uppercase; }
+#cmd:focus { border-color: var(--accent); }
+
+dialog { background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 20px 24px; max-width: 560px; }
+dialog::backdrop { background: rgb(0 0 0 / 0.5); }
+dialog h2 { margin: 0 0 12px; font-size: 15px; }
+dialog h3 { margin: 16px 0 6px; font-size: 13px; }
+dialog label { display: block; margin: 10px 0; }
+dialog label.check { display: flex; gap: 8px; align-items: flex-start; }
+dialog select { background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 2px 6px; margin-left: 8px; }
+dialog fieldset { border: 1px solid var(--line); border-radius: 6px; margin: 12px 0; }
+dialog table { border-collapse: collapse; width: 100%; }
+dialog td { padding: 4px 8px 4px 0; vertical-align: top; }
+dialog code { color: var(--accent); }
+.row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 16px; }
+.stats { display: grid; grid-template-columns: 1fr auto; gap: 4px 24px; }
+.stats .bad { color: var(--alert); }
