@@ -75,9 +75,23 @@
           <tr><td><code>Space</code></td><td>Pause / resume</td></tr>
           <tr><td><code>+</code> <code>-</code></td><td>Faster / slower</td></tr>
           <tr><td><code>Tab</code></td><td>Select next aircraft</td></tr>
-          <tr><td><code>Esc</code></td><td>Clear selection</td></tr>
+          <tr><td><code>Esc</code></td><td>Clear selection; with nothing selected, open the pause menu</td></tr>
         </table>
         <div class="row"><button value="close">Close</button></div>
+      </form>
+    </dialog>
+
+    <dialog id="pause">
+      <form method="dialog">
+        <h2>Paused</h2>
+        <p id="pause-info" class="quiet"></p>
+        <div class="menu">
+          <button value="resume" autofocus>Resume</button>
+          <button value="end">End shift and see debrief</button>
+          <button value="new">Start a new shift</button>
+          <button value="quit">Quit ATC</button>
+        </div>
+        <p class="quiet small">Space pauses without this menu. Cmd+Q also quits.</p>
       </form>
     </dialog>
 

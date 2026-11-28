@@ -182,6 +182,13 @@ export class Simulation {
     return this.aircraft.filter((a) => a.status === 'active').map((a) => a.callsign);
   }
 
+  /** End the shift early, e.g. from the pause menu. */
+  endShift(): void {
+    if (this.finished) return;
+    this.finished = true;
+    this.push('SYSTEM', 'Shift ended early.', 'info');
+  }
+
   setSpeed(s: Speed): void {
     this.speed = s;
     this.budget = 0;

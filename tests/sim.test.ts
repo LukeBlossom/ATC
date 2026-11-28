@@ -128,3 +128,16 @@ describe('approach cues', () => {
     expect(t.gsDeviation).toBeLessThan(900);
   });
 });
+
+describe('ending a shift early', () => {
+  it('stops the sim and still produces a debrief', () => {
+    const sim = new Simulation(base);
+    runSeconds(sim, 90);
+    sim.endShift();
+    const tick = sim.tick;
+    runSeconds(sim, 5);
+    expect(sim.finished).toBe(true);
+    expect(sim.tick).toBe(tick);
+    expect(sim.debrief().minutes).toBe(2);
+  });
+});

@@ -55,13 +55,42 @@ function noteAssists(): void {
 function renderSpeeds(): void {
   const box = $('speeds');
   box.innerHTML = '';
+  const pause = document.createElement('button');
+  pause.className = 'pause-btn';
+  pause.textContent = sim.speed === 0 ? 'Paused' : 'Pause';
+  pause.title = 'Pause menu: resume, end shift, quit';
+  if (sim.speed === 0) pause.classList.add('on');
+  pause.addEventListener('click', openPauseMenu);
+  box.appendChild(pause);
   for (const s of SPEEDS) {
+    if (s === 0) continue;
     const b = document.createElement('button');
-    b.textContent = s === 0 ? '❚❚' : `${s}x`;
-    b.title = s === 0 ? 'Pause (Space)' : `${s}x speed`;
+    b.textContent = `${s}x`;
+    b.title = `${s}x speed`;
     if (s === sim.speed) b.classList.add('on');
     b.addEventListener('click', () => setSpeed(s));
     box.appendChild(b);
+  }
+}
+
+let speedBeforePause: Speed = 1;
+
+function openPauseMenu(): void {
+  if (sim.speed !== 0) speedBeforePause = sim.speed;
+  setSpeed(0);
+  const left = Math.max(0, SHIFT_SECONDS - sim.now);
+  $('pause-info').textContent = `${SCENARIOS[sim.config.scenario].label} · ${fmtClock(sim.now)} · ${Math.ceil(left / 60)} min left · ${sim.aircraft.length} aircraft on frequency`;
+  const dlg = $<HTMLDialogElement>('pause');
+  dlg.returnValue = '';
+  dlg.showModal();
+}
+
+async function quitApp(): Promise<void> {
+  if ('__TAURI_INTERNALS__' in window) {
+    const { getCurrentWindow } = await import('@tauri-apps/api/window');
+    await getCurrentWindow().close();
+  } else {
+    window.close();
   }
 }
 
@@ -240,6 +269,12 @@ cmd.addEventListener('keydown', (e) => {
     return;
   }
   if (e.key === 'Escape') {
+    // Esc clears the line, then the selection, then opens the pause menu.
+    if (cmd.value === '' && selectedId === null) {
+      // Open after this key event, or the same Esc would close the dialog straight away.
+      e.preventDefault();
+      setTimeout(openPauseMenu, 0);
+    }
     cmd.value = '';
     $('cmd-error').textContent = '';
     select(null);
@@ -358,6 +393,25 @@ function initSettingsDialog(): void {
   dlg.addEventListener('change', sync);
   dlg.addEventListener('close', () => {
     if (dlg.returnValue === 'new') startShift();
+    cmd.focus();
+  });
+  const pauseDlg = $<HTMLDialogElement>('pause');
+  pauseDlg.addEventListener('close', () => {
+    switch (pauseDlg.returnValue) {
+      case 'end':
+        sim.endShift();
+        break;
+      case 'new':
+        startShift();
+        renderSpeeds();
+        break;
+      case 'quit':
+        void quitApp();
+        break;
+      default:
+        // Resume, or Esc.
+        setSpeed(speedBeforePause);
+    }
     cmd.focus();
   });
   $('help-btn').addEventListener('click', () => $<HTMLDialogElement>('help').showModal());
