@@ -18,7 +18,7 @@ export const DEFAULTS: Settings = {
   scenario: 'training',
   style: 'FAA',
   autoSlow: true,
-  assists: { vectors: false, rings: true, conflicts: true },
+  assists: { vectors: false, rings: true, conflicts: true, profile: true },
   theme: 'dark',
 };
 

@@ -107,9 +107,19 @@ function renderStrips(): void {
     if (ac.awaitingReply) row.classList.add('calling');
     if (alertIds.has(ac.id)) row.classList.add('alert');
     if (ac.handedOff) row.classList.add('done');
-    const alt = `${Math.round(ac.alt / 100)}${Math.abs(ac.tgtAlt - ac.alt) > 50 ? (ac.tgtAlt > ac.alt ? '↑' : '↓') + Math.round(ac.tgtAlt / 100) : ''}`;
-    const clearance = ac.approach ? `ILS ${ac.approach.runway}` : ac.nav.mode === 'direct' ? `DCT ${ac.nav.fix}` : ac.nav.mode === 'hold' ? `HOLD ${ac.nav.fix}` : `H${String(Math.round(ac.tgtHdg) || 360).padStart(3, '0')}`;
-    row.innerHTML = `<span>${ac.kind === 'arrival' ? '↓' : '↑'}</span><span class="cs">${ac.callsign}</span><span class="quiet">${ac.type.code}/${ac.type.wake} ${ac.destination} ${clearance}</span><span>${alt}</span>`;
+    const onGp = ac.approach?.onGlideslope;
+    const alt = `${Math.round(ac.alt / 100)}${onGp ? ' ↓GP' : Math.abs(ac.tgtAlt - ac.alt) > 50 ? (ac.tgtAlt > ac.alt ? ' ↑' : ' ↓') + Math.round(ac.tgtAlt / 100) : ''}`;
+    const nav = ac.nav.mode === 'direct' ? `DCT ${ac.nav.fix}` : ac.nav.mode === 'hold' ? `HOLD ${ac.nav.fix}` : `HDG ${String(Math.round(ac.tgtHdg) || 360).padStart(3, '0')}`;
+    const app = ac.approach ? (ac.approach.established ? `LOC ${ac.approach.runway}` : `ILS ${ac.approach.runway}`) : '';
+    const spd = `${Math.round(ac.ias)} kt${ac.assignedSpeed ? ` (S${ac.assignedSpeed})` : ''}`;
+    const state = ac.handedOff ? 'handed off' : ac.awaitingReply ? 'calling' : '';
+    row.innerHTML =
+      `<span class="dir">${ac.kind === 'arrival' ? '↓' : '↑'}</span>` +
+      `<span class="cs">${ac.callsign}</span>` +
+      `<span class="alt">${alt}</span>` +
+      `<span></span>` +
+      `<span class="detail">${ac.type.code}/${ac.type.wake} · ${ac.kind === 'arrival' ? 'to ' + ac.destination : 'via ' + ac.destination} · ${nav}${app ? ' · ' + app : ''}</span>` +
+      `<span class="detail right">${spd}${state ? ' · ' + state : ''}</span>`;
     row.addEventListener('mousedown', (e) => {
       e.preventDefault();
       select(ac.id);
@@ -320,6 +330,7 @@ function initSettingsDialog(): void {
   const vectors = $<HTMLInputElement>('set-vectors');
   const rings = $<HTMLInputElement>('set-rings');
   const conflicts = $<HTMLInputElement>('set-conflicts');
+  const profile = $<HTMLInputElement>('set-profile');
   const theme = $<HTMLSelectElement>('set-theme');
 
   $('settings-btn').addEventListener('click', () => {
@@ -329,6 +340,7 @@ function initSettingsDialog(): void {
     vectors.checked = settings.assists.vectors;
     rings.checked = settings.assists.rings;
     conflicts.checked = settings.assists.conflicts;
+    profile.checked = settings.assists.profile;
     theme.value = settings.theme;
     dlg.showModal();
   });
@@ -337,7 +349,7 @@ function initSettingsDialog(): void {
     settings.style = style.value as Settings['style'];
     settings.autoSlow = autoslow.checked;
     sim.config.autoSlow = autoslow.checked;
-    settings.assists = { vectors: vectors.checked, rings: rings.checked, conflicts: conflicts.checked };
+    settings.assists = { vectors: vectors.checked, rings: rings.checked, conflicts: conflicts.checked, profile: profile.checked };
     settings.theme = theme.value as Settings['theme'];
     noteAssists();
     applyTheme();
@@ -374,6 +386,9 @@ function frame(now: number): void {
   if (sim.finished) showDebrief();
   requestAnimationFrame(frame);
 }
+
+// Expose the running sim for debugging in development builds only.
+if (import.meta.env.DEV) Object.assign(window, { atc: { get sim() { return sim; }, select } });
 
 applyTheme();
 scope.resize();

@@ -3,7 +3,7 @@
 // Time acceleration never changes outcomes: the sim always advances in
 // 0.1 s ticks, and speed-up just runs more ticks per real second. A shift can
 // be replayed exactly from its seed and command log.
-import { runwayGeometry, stepAircraft, type Aircraft, type StepEnv } from './aircraft';
+import { glideslopeAlt, runwayGeometry, stepAircraft, type Aircraft, type StepEnv } from './aircraft';
 import { wakeSpacingNm } from './aircraftTypes';
 import { formatInstruction, parseCommand, type Instruction } from './commands';
 import { dist, pointInPolygon, tasFromIas, vec } from './geo';
@@ -62,6 +62,10 @@ export interface RadarTarget {
   handedOff: boolean;
   established: boolean;
   awaitingReply: boolean;
+  /** Runway the aircraft is cleared to, if any. */
+  approachRunway: string | null;
+  /** Feet above (+) or below (-) the glidepath, when cleared for an approach. */
+  gsDeviation: number | null;
   history: { x: number; y: number }[];
 }
 
@@ -654,6 +658,8 @@ export class Simulation {
         handedOff: ac.handedOff,
         established: !!ac.approach?.established,
         awaitingReply: ac.awaitingReply,
+        approachRunway: ac.approach?.runway ?? null,
+        gsDeviation: this.glidepathDeviation(ac),
         history: hist.slice(),
       });
       hist.unshift({ x: ac.x, y: ac.y });
@@ -661,6 +667,15 @@ export class Simulation {
       this.history.set(ac.id, hist);
     }
     this.radar = { tick: this.tick, targets };
+  }
+
+  private glidepathDeviation(ac: Aircraft): number | null {
+    if (!ac.approach) return null;
+    const rwy = runwayById(this.region, ac.approach.runway);
+    if (!rwy) return null;
+    const along = runwayGeometry(rwy, ac.x, ac.y).along;
+    if (along < 0) return null;
+    return Math.round(ac.alt - glideslopeAlt(rwy, along));
   }
 
   // ---------------------------------------------------------------- output

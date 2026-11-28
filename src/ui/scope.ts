@@ -1,13 +1,15 @@
 // Radar scope renderer: Canvas 2D, redrawn every frame from the latest radar
 // sweep so targets move in 4-second steps like a real display.
+import { glideslopeAlt, runwayGeometry } from '../sim/aircraft';
 import { vec, bearing, normHeading } from '../sim/geo';
-import type { Region } from '../sim/region';
+import { runwayById, type Region, type Runway } from '../sim/region';
 import type { RadarTarget, Simulation } from '../sim/sim';
 
 export interface Assists {
   vectors: boolean;
   rings: boolean;
   conflicts: boolean;
+  profile: boolean;
 }
 
 export interface Camera {
@@ -22,6 +24,7 @@ interface Palette {
   ink: string;
   quiet: string;
   faint: string;
+  map: string;
   accent: string;
   warn: string;
   alert: string;
@@ -32,6 +35,9 @@ export interface DragVector {
   toX: number;
   toY: number;
 }
+
+const FONT = '12px ui-monospace, "SF Mono", Menlo, monospace';
+const FONT_BOLD = '600 12px ui-monospace, "SF Mono", Menlo, monospace';
 
 export class Scope {
   readonly canvas: HTMLCanvasElement;
@@ -50,7 +56,7 @@ export class Scope {
   refreshPalette(): void {
     const s = getComputedStyle(document.documentElement);
     const v = (n: string) => s.getPropertyValue(n).trim();
-    this.palette = { bg: v('--bg'), ink: v('--ink'), quiet: v('--quiet'), faint: v('--faint'), accent: v('--accent'), warn: v('--warn'), alert: v('--alert') };
+    this.palette = { bg: v('--bg'), ink: v('--ink'), quiet: v('--quiet'), faint: v('--faint'), map: v('--map'), accent: v('--accent'), warn: v('--warn'), alert: v('--alert') };
   }
 
   resize(): void {
@@ -109,7 +115,7 @@ export class Scope {
     const { ctx, palette: p } = this;
     ctx.fillStyle = p.bg;
     ctx.fillRect(0, 0, this.width, this.height);
-    ctx.font = '11px ui-monospace, "SF Mono", Menlo, monospace';
+    ctx.font = FONT;
     ctx.textBaseline = 'middle';
 
     this.drawMap(sim.region, assists, p);
@@ -128,6 +134,8 @@ export class Scope {
       if (lossIds.has(t.id) || alertIds.has(t.id)) color = p.alert;
       this.drawTarget(t, color, selected, assists, p);
     }
+
+    if (assists.profile) this.drawProfile(sim, selectedId, p);
 
     if (drag) {
       const t = sim.radar.targets.find((x) => x.id === drag.fromId);
@@ -153,16 +161,16 @@ export class Scope {
     const [ox, oy] = this.toScreen(0, 0);
 
     // Airspace boundary.
-    ctx.strokeStyle = p.faint;
-    ctx.lineWidth = 1;
-    ctx.setLineDash([2, 6]);
+    ctx.strokeStyle = p.map;
+    ctx.lineWidth = 1.2;
+    ctx.setLineDash([3, 5]);
     ctx.beginPath();
     ctx.arc(ox, oy, region.radiusNm * this.camera.scale, 0, Math.PI * 2);
     ctx.stroke();
     ctx.setLineDash([]);
 
     if (assists.rings) {
-      ctx.strokeStyle = p.faint;
+      ctx.strokeStyle = p.map;
       for (let r = 10; r < region.radiusNm; r += 10) {
         ctx.beginPath();
         ctx.arc(ox, oy, r * this.camera.scale, 0, Math.PI * 2);
@@ -172,7 +180,7 @@ export class Scope {
 
     // Minimum vectoring altitude sectors.
     for (const s of region.mva) {
-      ctx.strokeStyle = p.faint;
+      ctx.strokeStyle = p.map;
       ctx.beginPath();
       s.polygon.forEach(([x, y], i) => {
         const [sx, sy] = this.toScreen(x, y);
@@ -217,7 +225,7 @@ export class Scope {
       ctx.lineWidth = 1;
       const out = vec(rwy.course + 180, 15);
       const [ex, ey] = this.toScreen(rwy.x + out.x, rwy.y + out.y);
-      ctx.strokeStyle = p.faint;
+      ctx.strokeStyle = p.map;
       ctx.beginPath();
       ctx.moveTo(ax, ay);
       ctx.lineTo(ex, ey);
@@ -232,6 +240,13 @@ export class Scope {
         ctx.moveTo(t1x, t1y);
         ctx.lineTo(t2x, t2y);
         ctx.stroke();
+        // Glidepath altitude at this distance, in hundreds of feet, on the outer side of the final.
+        const outer = vec(rwy.course + (rwy.id.endsWith('L') ? 90 : -90), 1.4);
+        const [gx, gy] = this.toScreen(rwy.x + pt.x + outer.x, rwy.y + pt.y + outer.y);
+        ctx.fillStyle = p.quiet;
+        ctx.textAlign = 'center';
+        ctx.fillText(String(Math.round(glideslopeAlt(rwy, d) / 100)), gx, gy);
+        ctx.textAlign = 'start';
       }
       ctx.fillStyle = p.quiet;
       const lbl = vec(rwy.course + 180, 1.2);
@@ -242,15 +257,102 @@ export class Scope {
     // Fixes.
     for (const f of region.fixes) {
       const [sx, sy] = this.toScreen(f.x, f.y);
-      ctx.strokeStyle = p.quiet;
+      ctx.strokeStyle = p.ink;
+      ctx.globalAlpha = 0.75;
       ctx.beginPath();
       ctx.moveTo(sx, sy - 4);
       ctx.lineTo(sx + 4, sy + 3);
       ctx.lineTo(sx - 4, sy + 3);
       ctx.closePath();
       ctx.stroke();
-      ctx.fillStyle = p.quiet;
+      ctx.fillStyle = p.ink;
       ctx.fillText(f.name, sx + 7, sy + 1);
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  /** Side view of one final approach: glidepath, a ±300 ft band and the arrivals on it. */
+  private drawProfile(sim: Simulation, selectedId: number | null, p: Palette): void {
+    const sel = sim.radar.targets.find((t) => t.id === selectedId);
+    let rwy: Runway | undefined;
+    if (sel?.approachRunway) rwy = runwayById(sim.region, sel.approachRunway);
+    else if (sel?.kind === 'arrival' && sel.destination === 'HOL') rwy = runwayById(sim.region, '33');
+    rwy ??= runwayById(sim.region, '27R');
+    if (!rwy) return;
+
+    const { ctx } = this;
+    const W = 420;
+    const H = 190;
+    const x0 = this.width - W - 16;
+    const y0 = this.height - H - 16;
+    const pad = { l: 40, r: 14, t: 26, b: 24 };
+    const maxNm = 20;
+    const maxFt = 8000;
+    const px = (nm: number) => x0 + pad.l + (nm / maxNm) * (W - pad.l - pad.r);
+    const py = (ft: number) => y0 + H - pad.b - (ft / maxFt) * (H - pad.t - pad.b);
+
+    ctx.fillStyle = p.bg;
+    ctx.globalAlpha = 0.92;
+    ctx.fillRect(x0, y0, W, H);
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = p.map;
+    ctx.strokeRect(x0 + 0.5, y0 + 0.5, W - 1, H - 1);
+
+    ctx.fillStyle = p.ink;
+    ctx.font = FONT_BOLD;
+    ctx.fillText(`Approach profile, runway ${rwy.id}`, x0 + 10, y0 + 14);
+    ctx.font = FONT;
+
+    // Grid: altitude every 2,000 ft, distance every 5 NM.
+    ctx.strokeStyle = p.faint;
+    ctx.fillStyle = p.quiet;
+    for (let ft = 0; ft <= maxFt; ft += 2000) {
+      ctx.beginPath();
+      ctx.moveTo(px(0), py(ft));
+      ctx.lineTo(px(maxNm), py(ft));
+      ctx.stroke();
+      ctx.textAlign = 'right';
+      ctx.fillText(String(ft / 100).padStart(2, '0'), px(0) - 6, py(ft));
+    }
+    ctx.textAlign = 'center';
+    for (let nm = 0; nm <= maxNm; nm += 5) {
+      ctx.fillText(nm === 0 ? 'THR' : `${nm} NM`, px(nm), y0 + H - 10);
+    }
+    ctx.textAlign = 'start';
+
+    // Glidepath with a ±300 ft tolerance band.
+    ctx.fillStyle = p.accent;
+    ctx.globalAlpha = 0.12;
+    ctx.beginPath();
+    ctx.moveTo(px(0), py(glideslopeAlt(rwy, 0) + 300));
+    ctx.lineTo(px(maxNm), py(Math.min(maxFt, glideslopeAlt(rwy, maxNm) + 300)));
+    ctx.lineTo(px(maxNm), py(glideslopeAlt(rwy, maxNm) - 300));
+    ctx.lineTo(px(0), py(Math.max(0, glideslopeAlt(rwy, 0) - 300)));
+    ctx.closePath();
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = p.accent;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(px(0), py(glideslopeAlt(rwy, 0)));
+    ctx.lineTo(px(maxNm), py(glideslopeAlt(rwy, maxNm)));
+    ctx.stroke();
+    ctx.lineWidth = 1;
+
+    // Arrivals on or near this final.
+    for (const t of sim.radar.targets) {
+      if (t.kind !== 'arrival') continue;
+      const g = runwayGeometry(rwy, t.x, t.y);
+      const onThis = t.approachRunway === rwy.id || t.id === selectedId;
+      if (!onThis && !(g.along > 0 && g.along < maxNm && Math.abs(g.cross) < 3)) continue;
+      if (g.along < 0 || g.along > maxNm || t.alt > maxFt) continue;
+      const dev = t.alt - glideslopeAlt(rwy, g.along);
+      const color = t.id === selectedId ? p.accent : Math.abs(dev) > 300 ? (dev > 0 ? p.warn : p.alert) : p.ink;
+      const ax = px(g.along);
+      const ay = py(t.alt);
+      ctx.fillStyle = color;
+      ctx.fillRect(ax - 3, ay - 3, 6, 6);
+      ctx.fillText(`${t.callsign} ${deviationLabel(dev)}`, ax + 6, ay - 8);
     }
   }
 
@@ -306,13 +408,34 @@ export class Scope {
 
     const alt = String(Math.round(t.alt / 100)).padStart(3, '0');
     const arrow = t.vs > 100 ? '↑' : t.vs < -100 ? '↓' : ' ';
-    const tgt = Math.abs(t.tgtAlt - t.alt) > 50 ? String(Math.round(t.tgtAlt / 100)).padStart(3, '0') : '';
+    // Once on the glidepath the assigned altitude no longer applies, so it is not shown.
+    const onGp = t.established && t.gsDeviation !== null && Math.abs(t.gsDeviation) <= 300;
+    const tgt = !onGp && Math.abs(t.tgtAlt - t.alt) > 50 ? String(Math.round(t.tgtAlt / 100)).padStart(3, '0') : '';
     const gs = String(Math.round(t.gs / 10)).padStart(2, '0');
-    const line3 = t.kind === 'arrival' ? `${t.typeCode}/${t.wake} ${t.established ? 'LOC' : t.destination}` : `${t.typeCode}/${t.wake} >${t.destination}`;
     ctx.fillStyle = color;
+    ctx.font = FONT_BOLD;
     ctx.fillText(t.callsign + (t.awaitingReply ? ' *' : ''), bx, by);
-    ctx.fillText(`${alt}${arrow}${tgt} ${gs}`, bx, by + 13);
+    ctx.font = FONT;
+    ctx.fillText(`${alt}${arrow}${tgt} ${gs}`, bx, by + 14);
+    const base = t.kind === 'arrival' ? `${t.typeCode}/${t.wake} ` : `${t.typeCode}/${t.wake} >${t.destination}`;
     ctx.fillStyle = selected ? color : p.quiet;
-    ctx.fillText(line3, bx, by + 26);
+    ctx.fillText(base, bx, by + 28);
+    if (t.kind === 'arrival') {
+      const x3 = bx + ctx.measureText(base).width;
+      if (t.approachRunway && t.gsDeviation !== null) {
+        const dev = deviationLabel(t.gsDeviation);
+        ctx.fillStyle = Math.abs(t.gsDeviation) > 300 ? (t.gsDeviation > 0 ? p.warn : p.alert) : t.established ? p.accent : p.quiet;
+        ctx.fillText(`${t.established ? 'LOC' : 'ILS'}${t.approachRunway} ${dev}`, x3, by + 28);
+      } else {
+        ctx.fillText(t.destination, x3, by + 28);
+      }
+    }
   }
+}
+
+/** Glidepath deviation in hundreds of feet: "GP" when within 100 ft, else "+7" / "-3". */
+export function deviationLabel(ft: number): string {
+  const h = Math.round(ft / 100);
+  if (h === 0) return 'GP';
+  return h > 0 ? `+${h}` : `−${-h}`;
 }

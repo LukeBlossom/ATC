@@ -37,6 +37,8 @@ Select an aircraft (click it or its strip, or press Tab) and type instructions. 
 
 Drag from a selected aircraft to give it a heading. With the command line empty, Space pauses, `+` and `-` change speed, and `?` shows the command list.
 
+Approach height cues: each 5 NM tick on a final shows the glidepath altitude there in hundreds of feet. An aircraft cleared for an ILS shows its deviation in the data block (`ILS27R +4` means 400 ft above the glidepath; `GP` means on it). The approach profile panel shows a side view of the selected aircraft's final, with a ±300 ft band. Above the band is amber, below is red.
+
 Watch the readbacks: now and then a pilot reads back the wrong altitude and will fly it unless you correct them.
 
 ## Project layout

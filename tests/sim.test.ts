@@ -113,3 +113,18 @@ describe('Simulation', () => {
     expect(d.fuelKg).toBeGreaterThan(0);
   });
 });
+
+describe('approach cues', () => {
+  it('reports glidepath deviation for an aircraft cleared for the ILS', () => {
+    const sim = new Simulation({ ...base, scenario: 'training' });
+    // 10 NM final for 27R is about 3,200 ft on a 3 degree path; this one is 800 ft high.
+    sim.aircraft = [
+      makeAircraft({ id: 50, callsign: 'GSX1', x: 11.6, y: 0.5, hdg: 270, tgtHdg: 270, alt: 4000, tgtAlt: 4000, approach: { runway: '27R', established: false, onGlideslope: false } }),
+    ];
+    runSeconds(sim, 4);
+    const t = sim.radar.targets.find((x) => x.callsign === 'GSX1')!;
+    expect(t.approachRunway).toBe('27R');
+    expect(t.gsDeviation).toBeGreaterThan(600);
+    expect(t.gsDeviation).toBeLessThan(900);
+  });
+});
