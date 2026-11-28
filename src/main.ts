@@ -1,5 +1,6 @@
 import { Simulation, SPEEDS, TICKS_PER_SECOND, type LogEntry, type Speed } from './sim/sim';
 import { SCENARIOS, type Scenario } from './sim/traffic';
+import { Controls } from './ui/controls';
 import { Scope, type DragVector } from './ui/scope';
 import { loadSettings, saveSettings, saveShift, type Settings } from './ui/settings';
 import { bearing, normHeading } from './sim/geo';
@@ -19,6 +20,20 @@ let renderedLogCount = 0;
 let lastPanelUpdate = 0;
 let lastSpeed: Speed = sim.speed;
 const history: string[] = [];
+
+const controls = new Controls($('controls'), {
+  get region() {
+    return sim.region;
+  },
+  selected: () => sim.aircraft.find((a) => a.id === selectedId),
+  issue: (line) => {
+    const r = sim.issue(line);
+    $('cmd-error').textContent = r.ok ? '' : r.error;
+    if (r.ok) cmd.placeholder = r.typed;
+    renderStrips();
+    return r.ok ? null : r.error;
+  },
+});
 let historyIdx = -1;
 
 function newSim(): Simulation {
@@ -204,6 +219,7 @@ function renderHeader(): void {
 function select(id: number | null): void {
   selectedId = id;
   renderStrips();
+  controls.refresh();
   $<HTMLInputElement>('cmd').focus();
 }
 
@@ -245,7 +261,10 @@ const cmd = $<HTMLInputElement>('cmd');
 $('cmd-form').addEventListener('submit', (e) => {
   e.preventDefault();
   const line = cmd.value.trim();
-  if (!line) return;
+  if (!line) {
+    controls.send();
+    return;
+  }
   const r = sim.issue(line, selectedCallsign());
   if (r.ok) {
     history.unshift(line);
@@ -449,6 +468,7 @@ function frame(now: number): void {
     lastPanelUpdate = now;
     renderHeader();
     renderStrips();
+    controls.refresh();
   }
   renderLog();
   if (sim.finished) showDebrief();

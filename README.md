@@ -35,7 +35,7 @@ Select an aircraft (click it or its strip, or press Tab) and type instructions. 
 | `ILS 27R` | Cleared ILS approach; intercept the final at 30° or less |
 | `HO` | Hand off: arrivals once established, departures near their gate at 10,000 ft or above |
 
-Drag from a selected aircraft to give it a heading. The Pause button (or Esc with nothing selected) opens a menu to resume, end the shift early and see the debrief, start a new shift, or quit. With the command line empty, Space pauses without the menu, `+` and `-` change speed, and `?` shows or hides the help panel over the radio log.
+Drag from a selected aircraft to give it a heading. The control panel under the strips does the same with clicks: step heading, altitude and speed, then Send (or press Enter with the command line empty); DCT, ILS, SR and HO buttons send at once. The Pause button (or Esc with nothing selected) opens a menu to resume, end the shift early and see the debrief, start a new shift, or quit. With the command line empty, Space pauses without the menu, `+` and `-` change speed, and `?` shows or hides the help panel over the radio log.
 
 Approach height cues: each 5 NM tick on a final shows the glidepath altitude there in hundreds of feet. An aircraft cleared for an ILS shows its deviation in the data block (`ILS27R +4` means 400 ft above the glidepath; `GP` means on it).
 
