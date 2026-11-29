@@ -72,3 +72,29 @@ describe('seeded layouts', () => {
     expect(landed).toBe(true);
   });
 });
+
+describe('approach altitudes', () => {
+  it('keeps every glidepath clear of the minimum vectoring altitude from the 8 NM intercept outwards', async () => {
+    const { glideslopeAlt } = await import('../src/sim/aircraft');
+    const { pointInPolygon, vec } = await import('../src/sim/geo');
+    for (let seed = 1; seed <= 60; seed++) {
+      const region = regionForSeed(seed);
+      for (const rwy of region.runways) {
+        for (let d = 8; d <= 15; d += 0.5) {
+          const p = vec(rwy.course + 180, d);
+          const x = rwy.x + p.x;
+          const y = rwy.y + p.y;
+          const mva = Math.max(0, ...region.mva.filter((s) => pointInPolygon(x, y, s.polygon)).map((s) => s.minAltFt));
+          expect(glideslopeAlt(rwy, d), `seed ${seed} ${rwy.id} at ${d} NM`).toBeGreaterThanOrEqual(mva);
+        }
+      }
+    }
+  });
+
+  it('puts each published glidepath height at about 318 ft per NM above the threshold', async () => {
+    const { glideslopeAlt } = await import('../src/sim/aircraft');
+    for (const rwy of CALDER.runways) {
+      expect(Math.round((glideslopeAlt(rwy, 10) - rwy.elevationFt) / 10)).toBe(318);
+    }
+  });
+});

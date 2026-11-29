@@ -109,8 +109,8 @@ export const CALDER: Region = {
   departureRunway: '27L',
   gateMinAltFt: 10000,
   mva: [
-    { name: 'Calder Hills', minAltFt: 5000, polygon: [[-30, 14], [-8, 14], [-6, 30], [-24, 38]] },
-    { name: 'Hollin Ridge', minAltFt: 3500, polygon: [[-20, 2], [-6, 2], [-6, 14], [-20, 14]] },
+    { name: 'Calder Hills', minAltFt: 5000, polygon: [[-34, 22], [-24, 22], [-20, 36], [-30, 40]] },
+    { name: 'Hollin Ridge', minAltFt: 3500, polygon: [[-27, 0], [-19.5, 0], [-19.5, 18], [-27, 18]] },
     { name: 'Coast', minAltFt: 2000, polygon: [[-6, -20], [45, -20], [45, 20], [-6, 20]] },
   ],
   restricted: [{ name: 'R-401', x: 16, y: -20, radiusNm: 5, ceilingFt: 8000 }],

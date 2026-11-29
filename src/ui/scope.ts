@@ -162,6 +162,18 @@ export class Scope {
     return best;
   }
 
+  /** Text with a background-coloured outline, so map lines and labels underneath don't bleed through. */
+  private haloText(text: string, x: number, y: number): void {
+    const ctx = this.ctx;
+    ctx.save();
+    ctx.strokeStyle = this.palette.bg;
+    ctx.lineWidth = 4;
+    ctx.lineJoin = 'round';
+    ctx.strokeText(text, x, y);
+    ctx.restore();
+    ctx.fillText(text, x, y);
+  }
+
   /** Runway whose strip or first 3 NM of final is under a screen point, or null. */
   hitRunway(region: Region, px: number, py: number): string | null {
     let best: string | null = null;
@@ -435,7 +447,12 @@ export class Scope {
       const [lx, ly] = this.toScreen(cx, cy);
       ctx.fillStyle = p.quiet;
       ctx.globalAlpha = 0.6;
-      ctx.fillText(String(s.minAltFt / 100), lx - 8, ly);
+      // Boxed, so MVA figures don't read like the glidepath heights on the finals.
+      const mvaText = String(s.minAltFt / 100);
+      const w = ctx.measureText(mvaText).width;
+      ctx.fillText(mvaText, lx - w / 2, ly);
+      ctx.strokeStyle = p.quiet;
+      ctx.strokeRect(lx - w / 2 - 4, ly - 8, w + 8, 16);
       ctx.globalAlpha = 1;
     }
 
@@ -482,6 +499,8 @@ export class Scope {
         ctx.lineTo(t2x, t2y);
         ctx.stroke();
         // Glidepath altitude at this distance, in hundreds of feet, on the outer side of the final.
+        // Parallels share the same heights, so only the left one is labelled.
+        if (rwy.id.endsWith('R') && region.runways.some((o) => o.airport === rwy.airport && o.id === rwy.id.replace(/R$/, 'L'))) continue;
         const outer = vec(rwy.course + (rwy.id.endsWith('L') ? 90 : -90), 1.4);
         const [gx, gy] = this.toScreen(rwy.x + pt.x + outer.x, rwy.y + pt.y + outer.y);
         ctx.fillStyle = p.quiet;
@@ -570,20 +589,20 @@ export class Scope {
     const gs = String(Math.round(t.gs / 10)).padStart(2, '0');
     ctx.fillStyle = color;
     ctx.font = FONT_BOLD;
-    ctx.fillText(t.callsign + (t.awaitingReply ? ' *' : ''), bx, by);
+    this.haloText(t.callsign + (t.awaitingReply ? ' *' : ''), bx, by);
     ctx.font = FONT;
-    ctx.fillText(`${alt}${arrow}${tgt} ${gs}`, bx, by + 14);
+    this.haloText(`${alt}${arrow}${tgt} ${gs}`, bx, by + 14);
     const base = t.kind === 'arrival' ? `${t.typeCode}/${t.wake} ` : `${t.typeCode}/${t.wake} >${t.destination}`;
     ctx.fillStyle = selected ? color : p.quiet;
-    ctx.fillText(base, bx, by + 28);
+    this.haloText(base, bx, by + 28);
     if (t.kind === 'arrival') {
       const x3 = bx + ctx.measureText(base).width;
       if (t.approachRunway && t.gsDeviation !== null) {
         const dev = deviationLabel(t.gsDeviation);
         ctx.fillStyle = Math.abs(t.gsDeviation) > 300 ? (t.gsDeviation > 0 ? p.warn : p.alert) : t.established ? p.accent : p.quiet;
-        ctx.fillText(`${t.established ? 'LOC' : 'ILS'}${t.approachRunway} ${dev}`, x3, by + 28);
+        this.haloText(`${t.established ? 'LOC' : 'ILS'}${t.approachRunway} ${dev}`, x3, by + 28);
       } else {
-        ctx.fillText(t.destination, x3, by + 28);
+        this.haloText(t.destination, x3, by + 28);
       }
     }
   }
