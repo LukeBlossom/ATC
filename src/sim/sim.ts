@@ -60,6 +60,9 @@ export interface RadarTarget {
   vs: number;
   hdg: number;
   gs: number;
+  ias: number;
+  /** Assigned speed, or null when the pilot flies their own. */
+  assignedSpeed: number | null;
   handedOff: boolean;
   established: boolean;
   awaitingReply: boolean;
@@ -277,13 +280,16 @@ export class Simulation {
     }
 
     const delayTicks = Math.round(this.rng.range(2, 6) * TICKS_PER_SECOND);
+    // Pilots answer calls in the order they were made: never act on a later call before an earlier one.
+    const lastPending = ac.pending.reduce((m, p) => Math.max(m, p.executeTick), 0);
+    const executeTick = Math.max(this.tick + delayTicks, lastPending + 5);
     for (const ins of parsed.cmd.instructions) {
       let executed: Instruction = ins;
       if (ins.t === 'altitude' && this.rng.chance(0.04)) {
         const wrong = ins.alt + (this.rng.chance(0.5) ? 1000 : -1000);
         if (wrong >= 2000) executed = { t: 'altitude', alt: wrong };
       }
-      ac.pending.push({ executeTick: this.tick + delayTicks, ins, executed });
+      ac.pending.push({ executeTick, ins, executed });
     }
     return { ok: true, callsign: ac.callsign, typed };
   }
@@ -663,6 +669,8 @@ export class Simulation {
         vs: ac.vs,
         hdg: ac.hdg,
         gs: tasFromIas(ac.ias, ac.alt),
+        ias: ac.ias,
+        assignedSpeed: ac.assignedSpeed,
         handedOff: ac.handedOff,
         established: !!ac.approach?.established,
         awaitingReply: ac.awaitingReply,

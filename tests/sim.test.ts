@@ -142,3 +142,19 @@ describe('ending a shift early', () => {
     expect(sim.debrief().minutes).toBe(2);
   });
 });
+
+describe('pilot response order', () => {
+  it('carries out successive calls in the order they were given', () => {
+    const sim = new Simulation(base);
+    runSeconds(sim, 10);
+    const ac = sim.aircraft[0];
+    sim.issue(`${ac.callsign} S220`);
+    sim.issue(`${ac.callsign} SR`);
+    sim.issue(`${ac.callsign} S250`);
+    const ticks = ac.pending.map((p) => p.executeTick);
+    expect(ticks).toEqual([...ticks].sort((a, b) => a - b));
+    expect(new Set(ticks).size).toBe(3);
+    runSeconds(sim, 20);
+    expect(ac.assignedSpeed).toBe(250);
+  });
+});

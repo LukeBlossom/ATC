@@ -36,6 +36,13 @@ export interface DragVector {
 
 /** Width of the altitude bar along the scope's left edge, in px. */
 export const ALT_BAR_W = 72;
+/** Width of the speed bar along the scope's right edge, in px. */
+export const SPD_BAR_W = 72;
+const SPD_MIN = 120;
+const SPD_MAX = 300;
+const SPD_STEP = 10;
+/** The speed bar's top row: resume normal speed. */
+export const SPEED_RESUME = -1;
 const ALT_MIN = 1000;
 const ALT_MAX = 16000;
 const ALT_STEP = 1000;
@@ -75,12 +82,12 @@ export class Scope {
 
   /** Centre of the radar area, right of the altitude bar. */
   private get midX(): number {
-    return ALT_BAR_W + (this.width - ALT_BAR_W) / 2;
+    return ALT_BAR_W + (this.width - ALT_BAR_W - SPD_BAR_W) / 2;
   }
 
   fit(radiusNm: number): void {
     // Leave room for the compass ring and its labels.
-    this.camera = { cx: 0, cy: 0, scale: Math.min(this.width - ALT_BAR_W, this.height) / (2 * (radiusNm + 6)) };
+    this.camera = { cx: 0, cy: 0, scale: Math.min(this.width - ALT_BAR_W - SPD_BAR_W, this.height) / (2 * (radiusNm + 6)) };
   }
 
   toScreen(x: number, y: number): [number, number] {
@@ -137,68 +144,121 @@ export class Scope {
     ctx.globalAlpha = 1;
   }
 
-  // ---------------------------------------------------------------- altitude bar
+  // ---------------------------------------------------------------- side bars
 
-  private altY(alt: number): number {
-    const top = 36;
+  /** Vertical position of a value on a side bar. */
+  private barY(v: number, min: number, max: number): number {
+    const top = 40;
     const bottom = this.height - 28;
-    return bottom - ((alt - ALT_MIN) / (ALT_MAX - ALT_MIN)) * (bottom - top);
+    return bottom - ((v - min) / (max - min)) * (bottom - top);
   }
 
-  /** Altitude on the bar under a screen point, snapped to 1,000 ft, or null. */
-  hitAltBar(px: number, py: number): number | null {
-    if (px > ALT_BAR_W) return null;
+  private nearest(levels: number[], y: (v: number) => number, py: number): number | null {
     let best: number | null = null;
     let bestD = Infinity;
-    for (let a = ALT_MIN; a <= ALT_MAX; a += ALT_STEP) {
-      const d = Math.abs(this.altY(a) - py);
+    for (const v of levels) {
+      const d = Math.abs(y(v) - py);
       if (d < bestD) {
         bestD = d;
-        best = a;
+        best = v;
       }
     }
     return bestD <= 16 ? best : null;
   }
 
-  private drawAltBar(sel: RadarTarget | undefined, hoverAlt: number | null, p: Palette): void {
+  private altLevels(): number[] {
+    const out: number[] = [];
+    for (let a = ALT_MIN; a <= ALT_MAX; a += ALT_STEP) out.push(a);
+    return out;
+  }
+
+  private spdLevels(): number[] {
+    const out: number[] = [];
+    for (let v = SPD_MIN; v <= SPD_MAX; v += SPD_STEP) out.push(v);
+    return out;
+  }
+
+  /** Altitude on the left bar under a screen point, snapped to 1,000 ft, or null. */
+  hitAltBar(px: number, py: number): number | null {
+    if (px > ALT_BAR_W) return null;
+    return this.nearest(this.altLevels(), (v) => this.barY(v, ALT_MIN, ALT_MAX), py);
+  }
+
+  /** Speed on the right bar under a screen point (10 kt steps), SPEED_RESUME for the top row, or null. */
+  hitSpdBar(px: number, py: number): number | null {
+    if (px < this.width - SPD_BAR_W) return null;
+    if (Math.abs(py - 18) <= 12) return SPEED_RESUME;
+    return this.nearest(this.spdLevels(), (v) => this.barY(v, SPD_MIN, SPD_MAX), py);
+  }
+
+  private drawBar(opts: {
+    side: 'left' | 'right';
+    title: string;
+    levels: number[];
+    y: (v: number) => number;
+    label: (v: number) => string;
+    current: number | null;
+    target: number | null;
+    hover: number | null;
+    clampMin: number;
+    clampMax: number;
+  }, p: Palette): void {
     const { ctx } = this;
+    const w = opts.side === 'left' ? ALT_BAR_W : SPD_BAR_W;
+    const x0 = opts.side === 'left' ? 0 : this.width - w;
+    const inner = opts.side === 'left' ? x0 + w : x0; // edge facing the radar
+    const dir = opts.side === 'left' ? -1 : 1; // from the inner edge into the bar
     ctx.fillStyle = p.bg;
-    ctx.fillRect(0, 0, ALT_BAR_W, this.height);
+    ctx.fillRect(x0, 0, w, this.height);
     ctx.strokeStyle = p.map;
     ctx.beginPath();
-    ctx.moveTo(ALT_BAR_W - 0.5, 0);
-    ctx.lineTo(ALT_BAR_W - 0.5, this.height);
+    ctx.moveTo(inner + (opts.side === 'left' ? -0.5 : 0.5), 0);
+    ctx.lineTo(inner + (opts.side === 'left' ? -0.5 : 0.5), this.height);
     ctx.stroke();
+    const textX = opts.side === 'left' ? x0 + 14 : x0 + 22;
     ctx.fillStyle = p.quiet;
-    ctx.fillText('ALT', 12, 16);
-    for (let a = ALT_MIN; a <= ALT_MAX; a += ALT_STEP) {
-      const y = this.altY(a);
-      const isTarget = sel && Math.abs(sel.tgtAlt - a) < 50;
-      const hovered = hoverAlt === a;
+    if (opts.side === 'right') {
+      // Top row: a box to resume normal speed; the title goes at the foot.
+      const hov = opts.hover === SPEED_RESUME;
+      ctx.strokeStyle = hov ? p.accent : p.map;
+      ctx.strokeRect(x0 + 14, 8, w - 26, 20);
+      ctx.fillStyle = hov ? p.accent : p.ink;
+      ctx.textAlign = 'center';
+      ctx.fillText('SR', x0 + 14 + (w - 26) / 2, 18);
+      ctx.fillStyle = p.quiet;
+      ctx.fillText(opts.title, x0 + w / 2, this.height - 10);
+      ctx.textAlign = 'start';
+    } else {
+      ctx.fillText(opts.title, textX - 2, 18);
+    }
+    const armed = opts.current !== null;
+    for (const v of opts.levels) {
+      const y = opts.y(v);
+      const isTarget = opts.target !== null && Math.abs(opts.target - v) < (opts.side === 'left' ? 50 : 5);
+      const hovered = opts.hover === v;
       if (isTarget || hovered) {
         ctx.fillStyle = p.accent;
         ctx.globalAlpha = isTarget ? 0.22 : 0.1;
-        ctx.fillRect(4, y - 9, ALT_BAR_W - 10, 18);
+        ctx.fillRect(x0 + 4, y - 9, w - 10, 18);
         ctx.globalAlpha = 1;
       }
       ctx.strokeStyle = p.map;
       ctx.beginPath();
-      ctx.moveTo(ALT_BAR_W - 14, y);
-      ctx.lineTo(ALT_BAR_W - 4, y);
+      ctx.moveTo(inner + dir * 4, y);
+      ctx.lineTo(inner + dir * 14, y);
       ctx.stroke();
-      ctx.fillStyle = isTarget ? p.accent : sel ? p.ink : p.quiet;
+      ctx.fillStyle = isTarget ? p.accent : armed ? p.ink : p.quiet;
       ctx.font = isTarget ? FONT_BOLD : FONT;
-      ctx.fillText(String(a / 100).padStart(3, '0'), 14, y);
+      ctx.fillText(opts.label(v), textX, y);
       ctx.font = FONT;
     }
-    if (sel) {
-      // Current altitude: a pointer on the scale.
-      const y = this.altY(Math.max(ALT_MIN - 500, Math.min(ALT_MAX + 500, sel.alt)));
+    if (opts.current !== null) {
+      const y = opts.y(Math.max(opts.clampMin, Math.min(opts.clampMax, opts.current)));
       ctx.fillStyle = p.ink;
       ctx.beginPath();
-      ctx.moveTo(ALT_BAR_W - 2, y);
-      ctx.lineTo(ALT_BAR_W - 12, y - 6);
-      ctx.lineTo(ALT_BAR_W - 12, y + 6);
+      ctx.moveTo(inner + dir * 2, y);
+      ctx.lineTo(inner + dir * 12, y - 6);
+      ctx.lineTo(inner + dir * 12, y + 6);
       ctx.closePath();
       ctx.fill();
     }
@@ -232,7 +292,7 @@ export class Scope {
     return best;
   }
 
-  draw(sim: Simulation, selectedId: number | null, assists: Assists, drag: DragVector | null, hoverAlt: number | null = null): void {
+  draw(sim: Simulation, selectedId: number | null, assists: Assists, drag: DragVector | null, hoverAlt: number | null = null, hoverSpd: number | null = null): void {
     const { ctx, palette: p } = this;
     ctx.fillStyle = p.bg;
     ctx.fillRect(0, 0, this.width, this.height);
@@ -274,7 +334,31 @@ export class Scope {
         ctx.fillText(`H${String(hdg).padStart(3, '0')}`, drag.toX + 10, drag.toY - 10);
       }
     }
-    this.drawAltBar(sim.radar.targets.find((t) => t.id === selectedId), hoverAlt, p);
+    const sel = sim.radar.targets.find((t) => t.id === selectedId);
+    this.drawBar({
+      side: 'left',
+      title: 'ALT',
+      levels: this.altLevels(),
+      y: (v) => this.barY(v, ALT_MIN, ALT_MAX),
+      label: (v) => String(v / 100).padStart(3, '0'),
+      current: sel ? sel.alt : null,
+      target: sel ? sel.tgtAlt : null,
+      hover: hoverAlt,
+      clampMin: ALT_MIN - 500,
+      clampMax: ALT_MAX + 500,
+    }, p);
+    this.drawBar({
+      side: 'right',
+      title: 'SPD',
+      levels: this.spdLevels(),
+      y: (v) => this.barY(v, SPD_MIN, SPD_MAX),
+      label: (v) => String(v),
+      current: sel ? sel.ias : null,
+      target: sel?.assignedSpeed ?? null,
+      hover: hoverSpd,
+      clampMin: SPD_MIN - 5,
+      clampMax: SPD_MAX + 5,
+    }, p);
   }
 
   private drawMap(region: Region, assists: Assists, p: Palette): void {

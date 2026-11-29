@@ -1,7 +1,7 @@
 import { Simulation, SPEEDS, TICKS_PER_SECOND, type LogEntry, type Speed } from './sim/sim';
 import { SCENARIOS, type Scenario } from './sim/traffic';
 import { Controls } from './ui/controls';
-import { ALT_BAR_W, Scope, type DragVector } from './ui/scope';
+import { ALT_BAR_W, Scope, SPD_BAR_W, SPEED_RESUME, type DragVector } from './ui/scope';
 import { loadSettings, saveSettings, saveShift, type Settings } from './ui/settings';
 import { bearing, normHeading } from './sim/geo';
 
@@ -339,11 +339,13 @@ const canvas = scope.canvas;
 let pointer: { x: number; y: number; mode: 'pan' | 'vector'; moved: boolean } | null = null;
 
 let hoverAlt: number | null = null;
+let hoverSpd: number | null = null;
 
 canvas.addEventListener('mousemove', (e) => {
   hoverAlt = scope.hitAltBar(e.offsetX, e.offsetY);
+  hoverSpd = scope.hitSpdBar(e.offsetX, e.offsetY);
   const onDot = scope.hitCompass(sim.region, e.offsetX, e.offsetY) !== null;
-  canvas.style.cursor = hoverAlt !== null || (onDot && selectedId !== null) ? 'pointer' : 'crosshair';
+  canvas.style.cursor = hoverAlt !== null || hoverSpd !== null || (onDot && selectedId !== null) ? 'pointer' : 'crosshair';
 });
 
 canvas.addEventListener('mousedown', (e) => {
@@ -353,6 +355,15 @@ canvas.addEventListener('mousedown', (e) => {
     const cs = selectedCallsign();
     if (alt !== null && cs) issueClick(`${cs} A${alt / 100}`);
     else if (alt !== null) $('cmd-error').textContent = 'Select an aircraft first, then click an altitude.';
+    pointer = null;
+    return;
+  }
+  // Speed bar: select a plane, then click a speed (or SR at the top).
+  if (e.offsetX >= canvas.getBoundingClientRect().width - SPD_BAR_W) {
+    const spd = scope.hitSpdBar(e.offsetX, e.offsetY);
+    const cs = selectedCallsign();
+    if (spd !== null && cs) issueClick(spd === SPEED_RESUME ? `${cs} SR` : `${cs} S${spd}`);
+    else if (spd !== null) $('cmd-error').textContent = 'Select an aircraft first, then click a speed.';
     pointer = null;
     return;
   }
@@ -493,7 +504,7 @@ function frame(now: number): void {
   const dt = (now - last) / 1000;
   last = now;
   sim.advance(dt);
-  scope.draw(sim, selectedId, settings.assists, drag, hoverAlt);
+  scope.draw(sim, selectedId, settings.assists, drag, hoverAlt, hoverSpd);
   if (now - lastPanelUpdate > 250) {
     lastPanelUpdate = now;
     renderHeader();
