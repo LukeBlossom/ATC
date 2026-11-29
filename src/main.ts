@@ -1,7 +1,7 @@
 import { Simulation, SPEEDS, TICKS_PER_SECOND, type LogEntry, type Speed } from './sim/sim';
 import { SCENARIOS, type Scenario } from './sim/traffic';
 import { Controls } from './ui/controls';
-import { Scope, type DragVector } from './ui/scope';
+import { ALT_BAR_W, Scope, type DragVector } from './ui/scope';
 import { loadSettings, saveSettings, saveShift, type Settings } from './ui/settings';
 import { bearing, normHeading } from './sim/geo';
 
@@ -21,18 +21,21 @@ let lastPanelUpdate = 0;
 let lastSpeed: Speed = sim.speed;
 const history: string[] = [];
 
+/** Issue a typed command from a click; shows the typed form or the error. */
+function issueClick(line: string): string | null {
+  const r = sim.issue(line);
+  $('cmd-error').textContent = r.ok ? '' : r.error;
+  if (r.ok) $<HTMLInputElement>('cmd').placeholder = r.typed;
+  renderStrips();
+  return r.ok ? null : r.error;
+}
+
 const controls = new Controls($('controls'), {
   get region() {
     return sim.region;
   },
   selected: () => sim.aircraft.find((a) => a.id === selectedId),
-  issue: (line) => {
-    const r = sim.issue(line);
-    $('cmd-error').textContent = r.ok ? '' : r.error;
-    if (r.ok) cmd.placeholder = r.typed;
-    renderStrips();
-    return r.ok ? null : r.error;
-  },
+  issue: issueClick,
 });
 let historyIdx = -1;
 
@@ -48,6 +51,9 @@ function startShift(): void {
   $('log').innerHTML = '';
   assistsUsed = new Set();
   noteAssists();
+  const cal = sim.region.runways.filter((r) => r.airport === 'CAL').map((r) => r.id);
+  document.querySelector('.facility')!.textContent = `${sim.region.facility} · RWY ${cal.join('/')}`;
+  scope.fit(sim.region.radiusNm);
   // The training shift opens with the help panel shown.
   setHelp(settings.scenario === 'training');
 }
@@ -332,8 +338,34 @@ cmd.addEventListener('keydown', (e) => {
 const canvas = scope.canvas;
 let pointer: { x: number; y: number; mode: 'pan' | 'vector'; moved: boolean } | null = null;
 
+let hoverAlt: number | null = null;
+
+canvas.addEventListener('mousemove', (e) => {
+  hoverAlt = scope.hitAltBar(e.offsetX, e.offsetY);
+  const onDot = scope.hitCompass(sim.region, e.offsetX, e.offsetY) !== null;
+  canvas.style.cursor = hoverAlt !== null || (onDot && selectedId !== null) ? 'pointer' : 'crosshair';
+});
+
 canvas.addEventListener('mousedown', (e) => {
+  // Altitude bar: select a plane, then click a level.
+  const alt = scope.hitAltBar(e.offsetX, e.offsetY);
+  if (e.offsetX <= ALT_BAR_W) {
+    const cs = selectedCallsign();
+    if (alt !== null && cs) issueClick(`${cs} A${alt / 100}`);
+    else if (alt !== null) $('cmd-error').textContent = 'Select an aircraft first, then click an altitude.';
+    pointer = null;
+    return;
+  }
   const t = scope.hit(sim, e.offsetX, e.offsetY);
+  // Compass ring: select a plane, then click a dot to fly that heading.
+  const hdg = t ? null : scope.hitCompass(sim.region, e.offsetX, e.offsetY);
+  if (hdg !== null) {
+    const cs = selectedCallsign();
+    if (cs) issueClick(`${cs} H${String(hdg).padStart(3, '0')}`);
+    else $('cmd-error').textContent = 'Select an aircraft first, then click a heading dot.';
+    pointer = null;
+    return;
+  }
   if (t) {
     select(t.id);
     pointer = { x: e.offsetX, y: e.offsetY, mode: 'vector', moved: false };
@@ -391,7 +423,6 @@ function initSettingsDialog(): void {
   scen.innerHTML = (Object.keys(SCENARIOS) as Scenario[]).map((k) => `<option value="${k}">${SCENARIOS[k].label}</option>`).join('');
   const style = $<HTMLSelectElement>('set-style');
   const autoslow = $<HTMLInputElement>('set-autoslow');
-  const vectors = $<HTMLInputElement>('set-vectors');
   const rings = $<HTMLInputElement>('set-rings');
   const conflicts = $<HTMLInputElement>('set-conflicts');
   const theme = $<HTMLSelectElement>('set-theme');
@@ -400,7 +431,6 @@ function initSettingsDialog(): void {
     scen.value = settings.scenario;
     style.value = settings.style;
     autoslow.checked = settings.autoSlow;
-    vectors.checked = settings.assists.vectors;
     rings.checked = settings.assists.rings;
     conflicts.checked = settings.assists.conflicts;
     theme.value = settings.theme;
@@ -411,7 +441,7 @@ function initSettingsDialog(): void {
     settings.style = style.value as Settings['style'];
     settings.autoSlow = autoslow.checked;
     sim.config.autoSlow = autoslow.checked;
-    settings.assists = { vectors: vectors.checked, rings: rings.checked, conflicts: conflicts.checked };
+    settings.assists = { rings: rings.checked, conflicts: conflicts.checked };
     settings.theme = theme.value as Settings['theme'];
     noteAssists();
     applyTheme();
@@ -463,7 +493,7 @@ function frame(now: number): void {
   const dt = (now - last) / 1000;
   last = now;
   sim.advance(dt);
-  scope.draw(sim, selectedId, settings.assists, drag);
+  scope.draw(sim, selectedId, settings.assists, drag, hoverAlt);
   if (now - lastPanelUpdate > 250) {
     lastPanelUpdate = now;
     renderHeader();
@@ -476,7 +506,7 @@ function frame(now: number): void {
 }
 
 // Expose the running sim for debugging in development builds only.
-if (import.meta.env.DEV) Object.assign(window, { atc: { get sim() { return sim; }, select } });
+if (import.meta.env.DEV) Object.assign(window, { atc: { get sim() { return sim; }, select, hitCompass: (x: number, y: number) => scope.hitCompass(sim.region, x, y) } });
 
 applyTheme();
 scope.resize();

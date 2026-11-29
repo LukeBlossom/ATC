@@ -8,7 +8,8 @@ import { wakeSpacingNm } from './aircraftTypes';
 import { formatInstruction, parseCommand, type Instruction } from './commands';
 import { dist, pointInPolygon, tasFromIas, vec } from './geo';
 import { readbackFor, sayAltitude, type PhraseStyle } from './phraseology';
-import { airportByCode, CALDER, fixByName, runwayById, type Fix, type Region, type Runway } from './region';
+import { regionForSeed } from './layout';
+import { airportByCode, fixByName, runwayById, type Fix, type Region, type Runway } from './region';
 import { Rng } from './rng';
 import { planTraffic, type Scenario, type SpawnPlan } from './traffic';
 
@@ -104,7 +105,7 @@ export interface RecordedCommand {
 
 export interface Replay {
   version: 1;
-  config: Omit<SimConfig, 'region'>;
+  config: SimConfig;
   commands: RecordedCommand[];
 }
 
@@ -164,7 +165,7 @@ export class Simulation {
 
   constructor(config: SimConfig) {
     this.config = config;
-    this.region = config.region ?? CALDER;
+    this.region = config.region ?? regionForSeed(config.seed);
     this.rng = new Rng(config.seed);
     this.plan = planTraffic(this.region, config.scenario, config.seed, config.shiftSeconds, TICKS_PER_SECOND);
     this.env = {
@@ -722,8 +723,7 @@ export class Simulation {
   }
 
   toReplay(): Replay {
-    const { region: _region, ...config } = this.config;
-    return { version: 1, config, commands: this.commands.slice() };
+    return { version: 1, config: { ...this.config, region: this.region }, commands: this.commands.slice() };
   }
 
   /** Rebuild a shift from its replay, up to `untilTick` (default: the end). */

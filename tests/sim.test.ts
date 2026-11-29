@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { Simulation, TICKS_PER_SECOND, type SimConfig } from '../src/sim/sim';
+import { CALDER } from '../src/sim/region';
 import { makeAircraft } from './helpers';
 
-const base: SimConfig = { seed: 42, scenario: 'standard', style: 'FAA', shiftSeconds: 1800, autoSlow: true };
+const base: SimConfig = { seed: 42, scenario: 'standard', style: 'FAA', shiftSeconds: 1800, autoSlow: true, region: CALDER };
 
 function runSeconds(sim: Simulation, s: number) {
   for (let i = 0; i < s * TICKS_PER_SECOND; i++) sim.step();

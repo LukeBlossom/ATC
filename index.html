@@ -27,7 +27,7 @@
           <section id="log" aria-label="Radio log"></section>
           <section id="help-panel" aria-label="Commands and keys" hidden>
             <div class="help-head"><b>How to play</b><button id="help-close" title="Close (? or Esc)">Close</button></div>
-            <p>Select an aircraft (click it, its strip, or Tab), type instructions, press Enter. Or type the callsign first: <code>NWD12 L270 A40</code>. Drag from a selected aircraft to give a heading. Or use the control panel: step HDG, ALT, SPD, then Send (or Enter); DCT and CLR buttons send at once.</p>
+            <p>Select an aircraft (click it, its strip, or Tab), type instructions, press Enter. Or type the callsign first: <code>NWD12 L270 A40</code>. Drag from a selected aircraft to give a heading, click a dot on the compass ring to fly that heading, or click a level on the altitude bar at the left. Or use the control panel: step HDG, ALT, SPD, then Send (or Enter); DCT and CLR buttons send at once.</p>
             <table>
               <tr><td><code>H270</code></td><td>Fly heading 270</td></tr>
               <tr><td><code>L270</code> <code>R090</code></td><td>Turn left / right to heading</td></tr>
@@ -35,10 +35,10 @@
               <tr><td><code>S210</code> <code>SR</code></td><td>Speed 210 kt / pilot's own speed</td></tr>
               <tr><td><code>DCT OKAPI</code></td><td>Fly direct to a fix</td></tr>
               <tr><td><code>HOLD FERNS</code></td><td>Hold at a fix</td></tr>
-              <tr><td><code>ILS 27R</code></td><td>Cleared for the ILS approach</td></tr>
+              <tr><td><code>ILS 27R</code></td><td>Cleared for the ILS approach (runway in use)</td></tr>
               <tr><td><code>HO</code></td><td>Hand off to tower or centre</td></tr>
             </table>
-            <p><b>Arrivals:</b> answer the call (<span class="warn">*</span>), descend, route via FERNS or GORSE, then turn onto the final at 30° or less at about 4,000 ft. Clear <code>ILS 27R</code>, and <code>HO</code> once the data block shows LOC. The numbers along each final are the right height there, in hundreds of feet. <code>+4</code> in the data block means 400 ft too high.</p>
+            <p><b>Arrivals:</b> answer the call (<span class="warn">*</span>), descend, route via FERNS or GORSE, then turn onto the final at 30° or less at about 4,000 ft. Clear the ILS for a runway in use (shown at the top, e.g. <code>ILS 27R</code>), and <code>HO</code> once the data block shows LOC. The numbers along each final are the right height there, in hundreds of feet. <code>+4</code> in the data block means 400 ft too high.</p>
             <p><b>Departures:</b> climb to 10,000 ft or more and send them <code>DCT</code> their exit fix, then <code>HO</code> within 8 NM of it.</p>
             <p><b>Keep apart:</b> 3 NM or 1,000 ft. Amber = conflict coming, red = too close, too low or in R-401.</p>
             <table>
@@ -70,7 +70,6 @@
         <label class="check"><input type="checkbox" id="set-autoslow" /> Drop to 1x on conflicts, new contacts and unanswered calls</label>
         <fieldset>
           <legend>Assists</legend>
-          <label class="check"><input type="checkbox" id="set-vectors" /> Predicted track lines (1 min)</label>
           <label class="check"><input type="checkbox" id="set-rings" /> Range rings</label>
           <label class="check"><input type="checkbox" id="set-conflicts" /> Highlight predicted conflicts</label>
         </fieldset>

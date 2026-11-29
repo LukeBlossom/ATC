@@ -6,7 +6,6 @@ import type { Region } from '../sim/region';
 import type { RadarTarget, Simulation } from '../sim/sim';
 
 export interface Assists {
-  vectors: boolean;
   rings: boolean;
   conflicts: boolean;
 }
@@ -34,6 +33,12 @@ export interface DragVector {
   toX: number;
   toY: number;
 }
+
+/** Width of the altitude bar along the scope's left edge, in px. */
+export const ALT_BAR_W = 72;
+const ALT_MIN = 1000;
+const ALT_MAX = 16000;
+const ALT_STEP = 1000;
 
 const FONT = '12px ui-monospace, "SF Mono", Menlo, monospace';
 const FONT_BOLD = '600 12px ui-monospace, "SF Mono", Menlo, monospace';
@@ -68,18 +73,135 @@ export class Scope {
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
 
+  /** Centre of the radar area, right of the altitude bar. */
+  private get midX(): number {
+    return ALT_BAR_W + (this.width - ALT_BAR_W) / 2;
+  }
+
   fit(radiusNm: number): void {
-    this.camera = { cx: 0, cy: 0, scale: Math.min(this.width, this.height) / (2 * (radiusNm + 3)) };
+    // Leave room for the compass ring and its labels.
+    this.camera = { cx: 0, cy: 0, scale: Math.min(this.width - ALT_BAR_W, this.height) / (2 * (radiusNm + 6)) };
   }
 
   toScreen(x: number, y: number): [number, number] {
     const c = this.camera;
-    return [this.width / 2 + (x - c.cx) * c.scale, this.height / 2 - (y - c.cy) * c.scale];
+    return [this.midX + (x - c.cx) * c.scale, this.height / 2 - (y - c.cy) * c.scale];
   }
 
   toWorld(px: number, py: number): [number, number] {
     const c = this.camera;
-    return [c.cx + (px - this.width / 2) / c.scale, c.cy - (py - this.height / 2) / c.scale];
+    return [c.cx + (px - this.midX) / c.scale, c.cy - (py - this.height / 2) / c.scale];
+  }
+
+  // ---------------------------------------------------------------- compass ring
+
+  private compassRadiusNm(region: Region): number {
+    return region.radiusNm + 2;
+  }
+
+  /** Screen position of the compass dot for a heading. */
+  private compassDot(region: Region, hdg: number): [number, number] {
+    const p = vec(hdg, this.compassRadiusNm(region));
+    return this.toScreen(p.x, p.y);
+  }
+
+  /** Heading of the compass dot under a screen point, or null. */
+  hitCompass(region: Region, px: number, py: number): number | null {
+    for (let h = 10; h <= 360; h += 10) {
+      const [dx, dy] = this.compassDot(region, h);
+      if (Math.hypot(dx - px, dy - py) <= 10) return h;
+    }
+    return null;
+  }
+
+  private drawCompass(region: Region, armed: boolean, p: Palette): void {
+    const { ctx } = this;
+    for (let h = 10; h <= 360; h += 10) {
+      const [x, y] = this.compassDot(region, h);
+      const major = h % 30 === 0;
+      ctx.fillStyle = armed ? p.accent : p.ink;
+      ctx.globalAlpha = major ? 0.95 : 0.7;
+      ctx.beginPath();
+      ctx.arc(x, y, major ? 3.5 : 2.5, 0, Math.PI * 2);
+      ctx.fill();
+      if (major) {
+        const lp = vec(h, this.compassRadiusNm(region) + 14 / this.camera.scale);
+        const [lx, ly] = this.toScreen(lp.x, lp.y);
+        ctx.fillStyle = p.quiet;
+        ctx.globalAlpha = 1;
+        ctx.textAlign = 'center';
+        ctx.fillText(String(h).padStart(3, '0'), lx, ly);
+        ctx.textAlign = 'start';
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // ---------------------------------------------------------------- altitude bar
+
+  private altY(alt: number): number {
+    const top = 36;
+    const bottom = this.height - 28;
+    return bottom - ((alt - ALT_MIN) / (ALT_MAX - ALT_MIN)) * (bottom - top);
+  }
+
+  /** Altitude on the bar under a screen point, snapped to 1,000 ft, or null. */
+  hitAltBar(px: number, py: number): number | null {
+    if (px > ALT_BAR_W) return null;
+    let best: number | null = null;
+    let bestD = Infinity;
+    for (let a = ALT_MIN; a <= ALT_MAX; a += ALT_STEP) {
+      const d = Math.abs(this.altY(a) - py);
+      if (d < bestD) {
+        bestD = d;
+        best = a;
+      }
+    }
+    return bestD <= 16 ? best : null;
+  }
+
+  private drawAltBar(sel: RadarTarget | undefined, hoverAlt: number | null, p: Palette): void {
+    const { ctx } = this;
+    ctx.fillStyle = p.bg;
+    ctx.fillRect(0, 0, ALT_BAR_W, this.height);
+    ctx.strokeStyle = p.map;
+    ctx.beginPath();
+    ctx.moveTo(ALT_BAR_W - 0.5, 0);
+    ctx.lineTo(ALT_BAR_W - 0.5, this.height);
+    ctx.stroke();
+    ctx.fillStyle = p.quiet;
+    ctx.fillText('ALT', 12, 16);
+    for (let a = ALT_MIN; a <= ALT_MAX; a += ALT_STEP) {
+      const y = this.altY(a);
+      const isTarget = sel && Math.abs(sel.tgtAlt - a) < 50;
+      const hovered = hoverAlt === a;
+      if (isTarget || hovered) {
+        ctx.fillStyle = p.accent;
+        ctx.globalAlpha = isTarget ? 0.22 : 0.1;
+        ctx.fillRect(4, y - 9, ALT_BAR_W - 10, 18);
+        ctx.globalAlpha = 1;
+      }
+      ctx.strokeStyle = p.map;
+      ctx.beginPath();
+      ctx.moveTo(ALT_BAR_W - 14, y);
+      ctx.lineTo(ALT_BAR_W - 4, y);
+      ctx.stroke();
+      ctx.fillStyle = isTarget ? p.accent : sel ? p.ink : p.quiet;
+      ctx.font = isTarget ? FONT_BOLD : FONT;
+      ctx.fillText(String(a / 100).padStart(3, '0'), 14, y);
+      ctx.font = FONT;
+    }
+    if (sel) {
+      // Current altitude: a pointer on the scale.
+      const y = this.altY(Math.max(ALT_MIN - 500, Math.min(ALT_MAX + 500, sel.alt)));
+      ctx.fillStyle = p.ink;
+      ctx.beginPath();
+      ctx.moveTo(ALT_BAR_W - 2, y);
+      ctx.lineTo(ALT_BAR_W - 12, y - 6);
+      ctx.lineTo(ALT_BAR_W - 12, y + 6);
+      ctx.closePath();
+      ctx.fill();
+    }
   }
 
   zoomAt(px: number, py: number, factor: number): void {
@@ -110,7 +232,7 @@ export class Scope {
     return best;
   }
 
-  draw(sim: Simulation, selectedId: number | null, assists: Assists, drag: DragVector | null): void {
+  draw(sim: Simulation, selectedId: number | null, assists: Assists, drag: DragVector | null, hoverAlt: number | null = null): void {
     const { ctx, palette: p } = this;
     ctx.fillStyle = p.bg;
     ctx.fillRect(0, 0, this.width, this.height);
@@ -118,6 +240,7 @@ export class Scope {
     ctx.textBaseline = 'middle';
 
     this.drawMap(sim.region, assists, p);
+    this.drawCompass(sim.region, selectedId !== null, p);
 
     const conflictIds = new Set<number>();
     const lossIds = new Set<number>();
@@ -131,7 +254,7 @@ export class Scope {
       if (selected) color = p.accent;
       if (conflictIds.has(t.id)) color = p.warn;
       if (lossIds.has(t.id) || alertIds.has(t.id)) color = p.alert;
-      this.drawTarget(t, color, selected, assists, p);
+      this.drawTarget(t, color, selected, p);
     }
 
     if (drag) {
@@ -151,6 +274,7 @@ export class Scope {
         ctx.fillText(`H${String(hdg).padStart(3, '0')}`, drag.toX + 10, drag.toY - 10);
       }
     }
+    this.drawAltBar(sim.radar.targets.find((t) => t.id === selectedId), hoverAlt, p);
   }
 
   private drawMap(region: Region, assists: Assists, p: Palette): void {
@@ -268,7 +392,7 @@ export class Scope {
     }
   }
 
-  private drawTarget(t: RadarTarget, color: string, selected: boolean, assists: Assists, p: Palette): void {
+  private drawTarget(t: RadarTarget, color: string, selected: boolean, p: Palette): void {
     const { ctx } = this;
     const [sx, sy] = this.toScreen(t.x, t.y);
 
@@ -281,17 +405,17 @@ export class Scope {
     });
     ctx.globalAlpha = 1;
 
-    // Predicted track, one minute ahead.
-    if (assists.vectors || selected) {
+    // Speed and direction line: where the aircraft will be in one minute.
+    {
       const ahead = vec(t.hdg, t.gs / 60);
       const [px, py] = this.toScreen(t.x + ahead.x, t.y + ahead.y);
       ctx.strokeStyle = color;
-      ctx.globalAlpha = 0.6;
+      ctx.lineWidth = selected ? 2 : 1.5;
       ctx.beginPath();
       ctx.moveTo(sx, sy);
       ctx.lineTo(px, py);
       ctx.stroke();
-      ctx.globalAlpha = 1;
+      ctx.lineWidth = 1;
     }
 
     // Target symbol.

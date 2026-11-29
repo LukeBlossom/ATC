@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Simulation, TICKS_PER_SECOND } from '../src/sim/sim';
 import { dist } from '../src/sim/geo';
-import { fixByName } from '../src/sim/region';
+import { CALDER, fixByName } from '../src/sim/region';
 
 // A naive scripted controller: no sequencing, just routes everyone home.
 // It proves a whole shift runs end to end and that the routes are flyable.
@@ -32,7 +32,7 @@ function autopilot(sim: Simulation, handled: Set<string>) {
 
 describe('scripted shift', () => {
   it('runs a full training shift with landings and handoffs', () => {
-    const sim = new Simulation({ seed: 7, scenario: 'training', style: 'FAA', shiftSeconds: 1800, autoSlow: true });
+    const sim = new Simulation({ seed: 7, scenario: 'training', style: 'FAA', shiftSeconds: 1800, autoSlow: true, region: CALDER });
     const handled = new Set<string>();
     while (!sim.finished) {
       if (sim.tick % (5 * TICKS_PER_SECOND) === 0) autopilot(sim, handled);
@@ -45,7 +45,7 @@ describe('scripted shift', () => {
   });
 
   it('runs a full standard shift without errors', () => {
-    const sim = new Simulation({ seed: 3, scenario: 'standard', style: 'ICAO', shiftSeconds: 1800, autoSlow: true });
+    const sim = new Simulation({ seed: 3, scenario: 'standard', style: 'ICAO', shiftSeconds: 1800, autoSlow: true, region: CALDER });
     const handled = new Set<string>();
     while (!sim.finished) {
       if (sim.tick % (5 * TICKS_PER_SECOND) === 0) autopilot(sim, handled);
