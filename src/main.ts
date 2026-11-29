@@ -21,13 +21,46 @@ let lastPanelUpdate = 0;
 let lastSpeed: Speed = sim.speed;
 const history: string[] = [];
 
-/** Issue a typed command from a click; shows the typed form or the error. */
-function issueClick(line: string): string | null {
-  const r = sim.issue(line);
-  $('cmd-error').textContent = r.ok ? '' : r.error;
-  if (r.ok) $<HTMLInputElement>('cmd').placeholder = r.typed;
-  renderStrips();
-  return r.ok ? null : r.error;
+/** What a clause sets, so a later click of the same kind replaces it. */
+function clauseKind(clause: string): string {
+  const head = clause.split(' ')[0];
+  if (/^([HTLR]\d{1,3}|DCT|HOLD)$/.test(head)) return 'lateral';
+  if (/^[ACD]\d{1,3}$/.test(head)) return 'alt';
+  if (/^(S\d{2,3}|SR)$/.test(head)) return 'speed';
+  if (/^(ILS|I\d{2}[LRC]?)$/.test(head)) return 'approach';
+  return head;
+}
+
+/**
+ * Write a clicked instruction into the command line (nothing is sent until
+ * Enter). Clicks for the same aircraft build one transmission; a second click
+ * of the same kind replaces the first.
+ */
+function composeClick(callsign: string, clause: string): void {
+  const tokens = cmd.value.trim().toUpperCase().split(/\s+/).filter(Boolean);
+  let clauses: string[] = [];
+  if (tokens[0] === callsign) {
+    for (let i = 1; i < tokens.length; i++) {
+      const tok = tokens[i];
+      if ((tok === 'DCT' || tok === 'HOLD' || tok === 'ILS') && tokens[i + 1]) clauses.push(`${tok} ${tokens[++i]}`);
+      else clauses.push(tok);
+    }
+  }
+  const kind = clauseKind(clause);
+  clauses = clauses.filter((c) => clauseKind(c) !== kind);
+  clauses.push(clause);
+  cmd.value = `${callsign} ${clauses.join(' ')}`;
+  $('cmd-error').textContent = '';
+  historyIdx = -1;
+  cmd.focus();
+  cmd.setSelectionRange(cmd.value.length, cmd.value.length);
+}
+
+/** Click handler: `line` is "CALLSIGN CLAUSE". */
+function issueClick(line: string): null {
+  const i = line.indexOf(' ');
+  composeClick(line.slice(0, i), line.slice(i + 1));
+  return null;
 }
 
 const controls = new Controls($('controls'), {
@@ -267,10 +300,7 @@ const cmd = $<HTMLInputElement>('cmd');
 $('cmd-form').addEventListener('submit', (e) => {
   e.preventDefault();
   const line = cmd.value.trim();
-  if (!line) {
-    controls.send();
-    return;
-  }
+  if (!line) return;
   const r = sim.issue(line, selectedCallsign());
   if (r.ok) {
     history.unshift(line);
@@ -344,7 +374,10 @@ let hoverSpd: number | null = null;
 canvas.addEventListener('mousemove', (e) => {
   hoverAlt = scope.hitAltBar(e.offsetX, e.offsetY);
   hoverSpd = scope.hitSpdBar(e.offsetX, e.offsetY);
-  const onDot = scope.hitCompass(sim.region, e.offsetX, e.offsetY) !== null;
+  const onDot =
+    scope.hitCompass(sim.region, e.offsetX, e.offsetY) !== null ||
+    scope.hitFix(sim.region, e.offsetX, e.offsetY) !== null ||
+    scope.hitRunway(sim.region, e.offsetX, e.offsetY) !== null;
   canvas.style.cursor = hoverAlt !== null || hoverSpd !== null || (onDot && selectedId !== null) ? 'pointer' : 'crosshair';
 });
 
@@ -368,6 +401,20 @@ canvas.addEventListener('mousedown', (e) => {
     return;
   }
   const t = scope.hit(sim, e.offsetX, e.offsetY);
+  // Waypoint: select a plane, then click a fix to fly direct to it.
+  const fix = t ? null : scope.hitFix(sim.region, e.offsetX, e.offsetY);
+  if (fix && selectedCallsign()) {
+    issueClick(`${selectedCallsign()} DCT ${fix}`);
+    pointer = null;
+    return;
+  }
+  // Runway: select an arrival, then click its runway or final to clear the ILS.
+  const rwy = t ? null : scope.hitRunway(sim.region, e.offsetX, e.offsetY);
+  if (rwy && selectedCallsign()) {
+    issueClick(`${selectedCallsign()} ILS ${rwy}`);
+    pointer = null;
+    return;
+  }
   // Compass ring: select a plane, then click a dot to fly that heading.
   const hdg = t ? null : scope.hitCompass(sim.region, e.offsetX, e.offsetY);
   if (hdg !== null) {
@@ -407,11 +454,7 @@ window.addEventListener('mouseup', () => {
     if (t) {
       const [wx, wy] = scope.toWorld(drag.toX, drag.toY);
       const hdg = Math.round(normHeading(bearing(t.x, t.y, wx, wy)) / 5) * 5 || 360;
-      const typed = `${t.callsign} H${String(hdg).padStart(3, '0')}`;
-      const r = sim.issue(typed);
-      // Show the typed form so mouse users learn the command line.
-      $('cmd-error').textContent = r.ok ? '' : r.error;
-      if (r.ok) cmd.placeholder = typed;
+      composeClick(t.callsign, `H${String(hdg).padStart(3, '0')}`);
     }
   }
   drag = null;
@@ -517,7 +560,7 @@ function frame(now: number): void {
 }
 
 // Expose the running sim for debugging in development builds only.
-if (import.meta.env.DEV) Object.assign(window, { atc: { get sim() { return sim; }, select, hitCompass: (x: number, y: number) => scope.hitCompass(sim.region, x, y) } });
+if (import.meta.env.DEV) Object.assign(window, { atc: { get sim() { return sim; }, select, scope, hitCompass: (x: number, y: number) => scope.hitCompass(sim.region, x, y) } });
 
 applyTheme();
 scope.resize();

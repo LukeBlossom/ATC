@@ -27,7 +27,8 @@
           <section id="log" aria-label="Radio log"></section>
           <section id="help-panel" aria-label="Commands and keys" hidden>
             <div class="help-head"><b>How to play</b><button id="help-close" title="Close (? or Esc)">Close</button></div>
-            <p>Select an aircraft (click it, its strip, or Tab), type instructions, press Enter. Or type the callsign first: <code>NWD12 L270 A40</code>. Drag from a selected aircraft to give a heading, click a dot on the compass ring to fly that heading, or click a level on the altitude bar at the left or a speed on the speed bar at the right (SR at its top resumes normal speed). Or use the control panel: step HDG, ALT, SPD, then Send (or Enter); DCT and CLR buttons send at once.</p>
+            <p><b>Click to control:</b> click an aircraft, then click a <b>waypoint</b> to fly direct to it, a <b>compass dot</b> to fly that heading, a level on the <b>altitude bar</b> (left), a speed on the <b>speed bar</b> (right, SR resumes normal speed), or a <b>runway</b> to clear the ILS. You can also drag from the aircraft to point it. HO hands off (button above the log). Each click writes the instruction into the command line; clicks for one aircraft add up (a new heading replaces the old one), and nothing is sent until you press <b>Enter</b>. Esc clears the line.</p>
+            <p class="quiet">Typing still works: select an aircraft and type, or type the callsign first, e.g. <code>NWD12 L270 A40</code>.</p>
             <table>
               <tr><td><code>H270</code></td><td>Fly heading 270</td></tr>
               <tr><td><code>L270</code> <code>R090</code></td><td>Turn left / right to heading</td></tr>

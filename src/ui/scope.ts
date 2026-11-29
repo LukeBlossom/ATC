@@ -144,6 +144,42 @@ export class Scope {
     ctx.globalAlpha = 1;
   }
 
+  // ---------------------------------------------------------------- waypoints and runways
+
+  /** Name of the fix under a screen point, or null. */
+  hitFix(region: Region, px: number, py: number): string | null {
+    let best: string | null = null;
+    let bestD = 12;
+    for (const f of region.fixes) {
+      const [sx, sy] = this.toScreen(f.x, f.y);
+      // The label sits to the right of the symbol; count it as part of the target.
+      const d = px > sx && px < sx + 7 + f.name.length * 7.5 && Math.abs(py - sy) < 9 ? 0 : Math.hypot(sx - px, sy - py);
+      if (d < bestD) {
+        bestD = d;
+        best = f.name;
+      }
+    }
+    return best;
+  }
+
+  /** Runway whose strip or first 3 NM of final is under a screen point, or null. */
+  hitRunway(region: Region, px: number, py: number): string | null {
+    let best: string | null = null;
+    let bestD = 8;
+    for (const r of region.runways) {
+      const out = vec(r.course + 180, 3);
+      const end = vec(r.course, r.lengthNm);
+      const [ax, ay] = this.toScreen(r.x + out.x, r.y + out.y);
+      const [bx, by] = this.toScreen(r.x + end.x, r.y + end.y);
+      const d = segmentDistance(px, py, ax, ay, bx, by);
+      if (d < bestD) {
+        bestD = d;
+        best = r.id;
+      }
+    }
+    return best;
+  }
+
   // ---------------------------------------------------------------- side bars
 
   /** Vertical position of a value on a side bar. */
@@ -558,4 +594,12 @@ export function deviationLabel(ft: number): string {
   const h = Math.round(ft / 100);
   if (h === 0) return 'GP';
   return h > 0 ? `+${h}` : `−${-h}`;
+}
+
+function segmentDistance(px: number, py: number, ax: number, ay: number, bx: number, by: number): number {
+  const dx = bx - ax;
+  const dy = by - ay;
+  const len2 = dx * dx + dy * dy;
+  const t = len2 === 0 ? 0 : Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / len2));
+  return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
 }
